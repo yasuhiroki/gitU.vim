@@ -46,7 +46,24 @@ export def ParsePorcelain(lines: list<string>): dict<any>
     return result
 enddef
 
-export def RenderStatus(parsed: dict<any>): dict<any>
+def FormatFileStatSuffix(diff_stats: dict<dict<any>>, section: string, file: string): string
+    var stat_key = section .. ':' .. file
+    if !has_key(diff_stats, stat_key)
+        return ''
+    endif
+    var st = diff_stats[stat_key]
+    if !get(st, 'loaded', true)
+        return ''
+    endif
+    if get(st, 'is_binary', false)
+        return ' (binary)'
+    endif
+    var added = get(st, 'added', 0)
+    var deleted = get(st, 'deleted', 0)
+    return printf(' (+%d/-%d)', added, deleted)
+enddef
+
+export def RenderStatus(parsed: dict<any>, diff_stats: dict<dict<any>> = {}): dict<any>
     var lines: list<string> = []
     var line_map: dict<dict<any>> = {}
 
@@ -62,7 +79,8 @@ export def RenderStatus(parsed: dict<any>): dict<any>
         add(lines, 'Changes to be committed:')
         for item in parsed.staged
             var disp_file: string = get(item, 'raw_file', item.file)
-            add(lines, printf('  %s  %s', item.status, disp_file))
+            var stat_str: string = FormatFileStatSuffix(diff_stats, 'staged', item.file)
+            add(lines, printf('  %s  %s%s', item.status, disp_file, stat_str))
             line_map[string(len(lines))] = {
                 section: 'staged',
                 status: item.status,
@@ -76,7 +94,8 @@ export def RenderStatus(parsed: dict<any>): dict<any>
         has_changes = true
         add(lines, 'Changes not staged for commit:')
         for item in parsed.unstaged
-            add(lines, printf('  %s  %s', item.status, item.file))
+            var stat_str: string = FormatFileStatSuffix(diff_stats, 'unstaged', item.file)
+            add(lines, printf('  %s  %s%s', item.status, item.file, stat_str))
             line_map[string(len(lines))] = {
                 section: 'unstaged',
                 status: item.status,
@@ -90,7 +109,8 @@ export def RenderStatus(parsed: dict<any>): dict<any>
         has_changes = true
         add(lines, 'Untracked files:')
         for item in parsed.untracked
-            add(lines, printf('  ?  %s', item.file))
+            var stat_str: string = FormatFileStatSuffix(diff_stats, 'untracked', item.file)
+            add(lines, printf('  ?  %s%s', item.file, stat_str))
             line_map[string(len(lines))] = {
                 section: 'untracked',
                 status: '?',

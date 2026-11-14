@@ -104,7 +104,7 @@ def LoadSpecialDetail(view_id: number, special: dict<any>)
     var state = views[key]
 
     if special.type == 'unstaged'
-        git.Run(['diff', '--name-status'], {
+        git.Run(['diff', '--raw', '--numstat'], {
             cwd: state.cwd,
             task_key: 'gitu_commit_' .. key,
             on_exit: (res: dict<any>) => {
@@ -119,13 +119,13 @@ def LoadSpecialDetail(view_id: number, special: dict<any>)
                     '--- Files ---',
                 ]
                 var files = res.status == 0 ? res.stdout : []
-                var lines = header + files
+                var lines = parser.FormatCommitDetail(header + files)
                 buffer.SetLines(cur_state.commit_bufnr, lines)
                 buffer.ResetWindowTop(cur_state.commit_winid)
             },
         })
     elseif special.type == 'staged'
-        git.Run(['diff', '--cached', '--name-status'], {
+        git.Run(['diff', '--cached', '--raw', '--numstat'], {
             cwd: state.cwd,
             task_key: 'gitu_commit_' .. key,
             on_exit: (res: dict<any>) => {
@@ -140,7 +140,7 @@ def LoadSpecialDetail(view_id: number, special: dict<any>)
                     '--- Files ---',
                 ]
                 var files = res.status == 0 ? res.stdout : []
-                var lines = header + files
+                var lines = parser.FormatCommitDetail(header + files)
                 buffer.SetLines(cur_state.commit_bufnr, lines)
                 buffer.ResetWindowTop(cur_state.commit_winid)
             },
@@ -151,7 +151,8 @@ def LoadSpecialDetail(view_id: number, special: dict<any>)
         var args: list<string> = [
             'show',
             '--first-parent',
-            '--name-status',
+            '--raw',
+            '--numstat',
             '--date=iso',
             '--format=' .. format_str,
             stash_ref,
@@ -187,7 +188,8 @@ def LoadCommitDetail(view_id: number, hash: string)
     var args: list<string> = [
         'show',
         '--first-parent',
-        '--name-status',
+        '--raw',
+        '--numstat',
         '--date=iso',
         '--format=' .. format_str,
         hash,
@@ -532,7 +534,7 @@ export def OnCommitCursorMoved(force: bool = false)
     endif
 
     var cur_lnum: number = line('.')
-    var files_header_lnum: number = search('^--- Files ---$', 'bnW')
+    var files_header_lnum: number = search('^--- Files\%( (.*)\)\? ---$', 'bnW')
     var file_path: string = ''
     if files_header_lnum > 0 && cur_lnum > files_header_lnum
         file_path = parser.ExtractFilePath(getline(cur_lnum))

@@ -14,9 +14,12 @@ enddef
 
 def TestExtractFilePath()
     assert_equal('README.md', parser.ExtractFilePath("M\tREADME.md"))
+    assert_equal('README.md', parser.ExtractFilePath("M\tREADME.md (+10/-2)"))
+    assert_equal('assets/logo.png', parser.ExtractFilePath("M\tassets/logo.png (binary)"))
     assert_equal('autoload/gitu/log.vim', parser.ExtractFilePath("A\tautoload/gitu/log.vim"))
     assert_equal('deleted.txt', parser.ExtractFilePath("D\tdeleted.txt"))
     assert_equal('new_name.txt', parser.ExtractFilePath("R100\told_name.txt\tnew_name.txt"))
+    assert_equal('new_name.txt', parser.ExtractFilePath("R100\told_name.txt\tnew_name.txt (+5/-1)"))
     assert_equal('copied.txt', parser.ExtractFilePath("C100\tsrc.txt\tcopied.txt"))
     assert_equal('', parser.ExtractFilePath('Author: test'))
     assert_equal('', parser.ExtractFilePath('--- Files ---'))
@@ -69,6 +72,38 @@ def TestFormatCommitDetail()
 
     var input4 = ['line 1', 'line 2']
     assert_equal(input4, parser.FormatCommitDetail(input4))
+
+    var input_raw_numstat = [
+        'Commit: 1234567',
+        'Author: test',
+        'Date:   2026-11-14 20:00:00 +0900',
+        'Parent: 0123456',
+        '',
+        'feat: add diff stats',
+        '--- Files ---',
+        '',
+        ":100644 100644 1111111 2222222 M\tautoload/a.vim",
+        ":000000 100644 0000000 3333333 A\tautoload/b.vim",
+        ":100644 100644 4444444 5555555 M\tassets/icon.png",
+        "10\t4\tautoload/a.vim",
+        "25\t0\tautoload/b.vim",
+        "-\t-\tassets/icon.png",
+    ]
+    var expected_raw_numstat = [
+        'Commit: 1234567',
+        'Author: test',
+        'Date:   2026-11-14 20:00:00 +0900',
+        'Parent: 0123456',
+        'Diff:   +35/-4 (3 files)',
+        '',
+        'feat: add diff stats',
+        '',
+        '--- Files (3 files, +35/-4) ---',
+        "M\tautoload/a.vim (+10/-4)",
+        "A\tautoload/b.vim (+25/-0)",
+        "M\tassets/icon.png (binary)",
+    ]
+    assert_equal(expected_raw_numstat, parser.FormatCommitDetail(input_raw_numstat))
 enddef
 
 def TestNormalizeArgs()

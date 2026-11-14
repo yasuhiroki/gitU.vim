@@ -195,9 +195,11 @@ def TestStatusLargeDiffDelay()
             if ent.file == 'a_small.txt'
                 small_lnum = str2nr(l_str)
                 assert_false(get(ent, 'is_large', false), 'a_small.txt should not be marked is_large')
+                assert_match('a_small\.txt (+1/-1)$', getbufline(state.bufnr, small_lnum)[0])
             elseif ent.file == 'b_large.txt'
                 large_lnum = str2nr(l_str)
                 assert_true(get(ent, 'is_large', false), 'b_large.txt should be pre-marked is_large')
+                assert_match('b_large\.txt (+600/-600)$', getbufline(state.bufnr, large_lnum)[0])
             endif
         endfor
         assert_true(small_lnum > 0 && large_lnum > 0)

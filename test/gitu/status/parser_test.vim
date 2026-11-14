@@ -52,6 +52,16 @@ def TestRenderStatus()
     assert_equal('  M  staged.txt', lines[3])
     assert_equal({ section: 'staged', status: 'M', file: 'staged.txt' }, line_map['4'])
 
+    var diff_stats = {
+        'staged:staged.txt': { added: 12, deleted: 3, total: 15, is_binary: false, loaded: true },
+        'unstaged:unstaged.txt': { added: 5, deleted: 1, total: 6, is_binary: false, loaded: true },
+        'untracked:untracked.txt': { added: 8, deleted: 0, total: 8, is_binary: false, loaded: true },
+    }
+    var rendered_with_stats = parser.RenderStatus(parsed, diff_stats)
+    assert_equal('  M  staged.txt (+12/-3)', rendered_with_stats.lines[3])
+    assert_equal('  M  unstaged.txt (+5/-1)', rendered_with_stats.lines[6])
+    assert_equal('  ?  untracked.txt (+8/-0)', rendered_with_stats.lines[9])
+
     var clean = parser.RenderStatus({ branch: 'main', staged: [], unstaged: [], untracked: [] })
     assert_equal('nothing to commit, working tree clean', clean.lines[2])
 enddef

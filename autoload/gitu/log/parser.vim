@@ -71,10 +71,11 @@ enddef
 
 export def ExtractFilePath(line: string): string
     var renamed: string = matchstr(line, '^[RC]\d*\t[^\t]\+\t\zs.\+$')
-    if renamed != ''
-        return renamed
+    var path: string = renamed != '' ? renamed : matchstr(line, '^[MADTU]\t\zs.\+$')
+    if path == ''
+        return ''
     endif
-    return matchstr(line, '^[MADTU]\t\zs.\+$')
+    return substitute(path, '\s\+\%((+\d\+\/-\d\+)\|(binary)\)$', '', '')
 enddef
 
 export def StripTrailingWhitespace(lines: list<string>): list<string>
@@ -93,8 +94,83 @@ export def FormatCommitDetail(lines: list<string>): list<string>
         files_idx -= 1
     endwhile
 
-    insert(out_lines, '', files_idx)
-    return out_lines
+    var raw_tail: list<string> = files_idx + 1 < len(out_lines) ? out_lines[files_idx + 1 :] : []
+    var status_lines: list<string> = []
+    var numstat_entries: list<dict<any>> = []
+
+    for line in raw_tail
+        if line =~ '^\s*$'
+            continue
+        endif
+        var raw_status = matchstr(line, '^:\+[^\t]*\s\zs[MADRCUT]\d*\t.*$')
+        if raw_status != ''
+            add(status_lines, raw_status)
+            continue
+        endif
+        if line =~ '^[MADRCUT]\d*\t'
+            add(status_lines, line)
+            continue
+        endif
+        var num_match = matchlist(line, '^\(\d\+\|-\)\t\(\d\+\|-\)\t\(.*\)$')
+        if len(num_match) >= 4
+            var is_binary = (num_match[1] == '-' || num_match[2] == '-')
+            var added = is_binary ? 0 : str2nr(num_match[1])
+            var deleted = is_binary ? 0 : str2nr(num_match[2])
+            add(numstat_entries, {
+                added: added,
+                deleted: deleted,
+                is_binary: is_binary,
+            })
+        endif
+    endfor
+
+    var prefix_lines: list<string> = files_idx > 0 ? out_lines[0 : files_idx - 1] : []
+
+    if empty(numstat_entries)
+        insert(out_lines, '', files_idx)
+        return out_lines
+    endif
+
+    var formatted_files: list<string> = []
+    var total_added: number = 0
+    var total_deleted: number = 0
+
+    for idx in range(len(status_lines))
+        var sline = status_lines[idx]
+        if idx < len(numstat_entries)
+            var st = numstat_entries[idx]
+            if st.is_binary
+                add(formatted_files, sline .. ' (binary)')
+            else
+                add(formatted_files, printf('%s (+%d/-%d)', sline, st.added, st.deleted))
+                total_added += st.added
+                total_deleted += st.deleted
+            endif
+        else
+            add(formatted_files, sline)
+        endif
+    endfor
+
+    var file_count = len(status_lines)
+    var file_word = file_count == 1 ? 'file' : 'files'
+    var diff_header = printf('Diff:   +%d/-%d (%d %s)', total_added, total_deleted, file_count, file_word)
+    var divider = printf('--- Files (%d %s, +%d/-%d) ---', file_count, file_word, total_added, total_deleted)
+
+    var last_meta_idx: number = -1
+    for i in range(len(prefix_lines))
+        if prefix_lines[i] =~ '^\(Commit\|Author\|Date\|Parent\|Stash\):'
+            last_meta_idx = i
+        elseif prefix_lines[i] =~ '^\s*$'
+            break
+        endif
+    endfor
+    if last_meta_idx >= 0
+        insert(prefix_lines, diff_header, last_meta_idx + 1)
+    elseif len(prefix_lines) > 0
+        add(prefix_lines, diff_header)
+    endif
+
+    return prefix_lines + ['', divider] + formatted_files
 enddef
 
 export def NormalizeArgs(raw_args: list<string>): list<string>

@@ -351,6 +351,9 @@ Status view highlights:
     GitUStatusSymbolDeleted  'D' symbol. (default: diffRemoved)
     GitUStatusSymbolRenamed  'R' symbol. (default: diffChanged)
     GitUStatusSymbolUntracked '?' symbol. (default: PreProc)
+    GitUStatusDiffStat       Per-file diff stat suffix. (default: Comment)
+    GitUStatusDiffAdded      Added line count in status. (default: diffAdded)
+    GitUStatusDiffRemoved    Deleted line count in status. (default: diffRemoved)
 
 Log pane highlights:
     GitULogGraph        Graph tree characters (*, |, /, \). (default: Delimiter)
@@ -372,6 +375,10 @@ Commit pane highlights:
     GitUCommitFileModified   File path for modified files. (default: Directory)
     GitUCommitFileDeleted    File path for deleted files. (default: Directory)
     GitUCommitFileRenamed    File path for renamed files. (default: Directory)
+    GitUCommitDiffSummary    Total diff summary line. (default: Comment)
+    GitUCommitDiffStat       Per-file diff stat suffix. (default: Comment)
+    GitUCommitDiffAdded      Added line count in commit detail. (default: diffAdded)
+    GitUCommitDiffRemoved    Deleted line count in commit detail. (default: diffRemoved)
 
 Diff pane highlights:
     GitUDiffAdded       Added lines (+...). (default: diffAdded)

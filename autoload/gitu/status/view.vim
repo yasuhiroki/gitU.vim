@@ -166,17 +166,21 @@ def ApplyDiffStatToState(
     state: dict<any>,
     section: string,
     file: string,
-    total_lines: number,
+    added: number,
+    deleted: number,
     is_binary: bool,
     file_bytes: number,
     loaded: bool = true
 )
+    var total_lines = added + deleted
     var is_large = is_binary
         || total_lines >= LargeDiffLinesThreshold()
         || file_bytes >= LargeDiffBytesThreshold()
 
     var stat_key = section .. ':' .. file
     state.diff_stats[stat_key] = {
+        added: added,
+        deleted: deleted,
         total: total_lines,
         is_binary: is_binary,
         bytes: file_bytes,
@@ -186,11 +190,35 @@ def ApplyDiffStatToState(
 
     for [_, entry] in items(state.line_map)
         if get(entry, 'section', '') == section && get(entry, 'file', '') == file
+            entry.added = added
+            entry.deleted = deleted
             entry.diff_lines = total_lines
             entry.bytes = file_bytes
+            entry.is_binary = is_binary
             entry.is_large = is_large
         endif
     endfor
+enddef
+
+def RefreshStatusLinesWithStats(state: dict<any>)
+    if empty(get(state, 'parsed_status', {})) || !bufexists(state.bufnr)
+        return
+    endif
+    var rendered = parser.RenderStatus(state.parsed_status, state.diff_stats)
+    for [_, entry] in items(rendered.line_map)
+        var stat_key = entry.section .. ':' .. entry.file
+        if has_key(state.diff_stats, stat_key)
+            var st = state.diff_stats[stat_key]
+            entry.added = get(st, 'added', 0)
+            entry.deleted = get(st, 'deleted', 0)
+            entry.diff_lines = get(st, 'total', 0)
+            entry.bytes = get(st, 'bytes', 0)
+            entry.is_binary = get(st, 'is_binary', false)
+            entry.is_large = get(st, 'is_large', false)
+        endif
+    endfor
+    state.line_map = rendered.line_map
+    buffer.SetLines(state.bufnr, rendered.lines)
 enddef
 
 def PrefetchDiffStats(view_id: number)
@@ -217,20 +245,48 @@ def PrefetchDiffStats(view_id: number)
 
         var full_path = state.cwd .. '/' .. file
         var fsize = getfsize(full_path)
+        var clean_bytes = fsize > 0 ? fsize : 0
         var prev_stat = get(state.diff_stats, sec .. ':' .. file, {})
+        var added = get(prev_stat, 'added', 0)
+        var deleted = get(prev_stat, 'deleted', 0)
+        var is_binary = get(prev_stat, 'is_binary', false)
+        var loaded = get(prev_stat, 'loaded', false)
+
+        if sec == 'untracked'
+            deleted = 0
+            if fsize >= 0 && fsize < LargeDiffBytesThreshold() && filereadable(full_path)
+                var raw_lines = readfile(full_path)
+                is_binary = false
+                for sample_line in raw_lines[0 : 31]
+                    if stridx(sample_line, "\x00") >= 0
+                        is_binary = true
+                        break
+                    endif
+                endfor
+                added = is_binary ? 0 : len(raw_lines)
+                loaded = true
+            else
+                loaded = false
+            endif
+        endif
+
         ApplyDiffStatToState(
             state,
             sec,
             file,
-            get(prev_stat, 'total', 0),
-            get(prev_stat, 'is_binary', false),
-            fsize > 0 ? fsize : 0,
-            sec == 'untracked' || get(prev_stat, 'loaded', false)
+            added,
+            deleted,
+            is_binary,
+            clean_bytes,
+            loaded
         )
     endfor
 
     var pending_jobs = (has_staged ? 1 : 0) + (has_unstaged ? 1 : 0)
     state.diff_stats_loaded = pending_jobs == 0
+    if pending_jobs == 0
+        RefreshStatusLinesWithStats(state)
+    endif
 
     if has_staged
         git.Run(['diff', '--cached', '--numstat'], {
@@ -249,16 +305,24 @@ def PrefetchDiffStats(view_id: number)
                             cur_state,
                             'staged',
                             fpath,
-                            st.total,
+                            st.added,
+                            st.deleted,
                             st.is_binary,
                             get(prev, 'bytes', 0),
                             true
                         )
                     endfor
+                    for [l_key, ent] in items(cur_state.line_map)
+                        if get(ent, 'section', '') == 'staged' && !has_key(stats, get(ent, 'file', ''))
+                            var prev = get(cur_state.diff_stats, 'staged:' .. ent.file, {})
+                            ApplyDiffStatToState(cur_state, 'staged', ent.file, 0, 0, false, get(prev, 'bytes', 0), true)
+                        endif
+                    endfor
                 endif
                 pending_jobs -= 1
                 if pending_jobs <= 0
                     cur_state.diff_stats_loaded = true
+                    RefreshStatusLinesWithStats(cur_state)
                 endif
             },
         })
@@ -281,16 +345,24 @@ def PrefetchDiffStats(view_id: number)
                             cur_state,
                             'unstaged',
                             fpath,
-                            st.total,
+                            st.added,
+                            st.deleted,
                             st.is_binary,
                             get(prev, 'bytes', 0),
                             true
                         )
                     endfor
+                    for [l_key, ent] in items(cur_state.line_map)
+                        if get(ent, 'section', '') == 'unstaged' && !has_key(stats, get(ent, 'file', ''))
+                            var prev = get(cur_state.diff_stats, 'unstaged:' .. ent.file, {})
+                            ApplyDiffStatToState(cur_state, 'unstaged', ent.file, 0, 0, false, get(prev, 'bytes', 0), true)
+                        endif
+                    endfor
                 endif
                 pending_jobs -= 1
                 if pending_jobs <= 0
                     cur_state.diff_stats_loaded = true
+                    RefreshStatusLinesWithStats(cur_state)
                 endif
             },
         })
@@ -357,7 +429,8 @@ def LoadStatus(view_id: number)
             endif
 
             var parsed = parser.ParsePorcelain(res.stdout)
-            var rendered = parser.RenderStatus(parsed)
+            cur_state.parsed_status = parsed
+            var rendered = parser.RenderStatus(parsed, cur_state.diff_stats)
             cur_state.line_map = rendered.line_map
 
             var cur_lnum: number = IsStatusBufferVisible(cur_state)
@@ -409,6 +482,7 @@ export def Open()
         bufnr: bufnr,
         winid: winid,
         line_map: {},
+        parsed_status: {},
         diff_stats: {},
         diff_stats_loaded: false,
         diff_enabled: false,
