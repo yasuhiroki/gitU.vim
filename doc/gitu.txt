@@ -155,13 +155,16 @@ Key Mappings in status buffer:
     cc                  Open commit editor tab (`:GitUCommit`).
     o / gf / <CR>       Open the file under cursor in the current window.
                         Pressing <C-o> returns cleanly to the status view with
-                        cursor position and side-by-side diff restored.
+                        the cursor position restored.
+    <C-o> / <C-i>       Navigate backward / forward in the jumplist while
+                        ignoring status diff buffers.
     <C-j>               Move / scroll downwards in the diff or patch view.
     <C-k>               Move / scroll upwards in the diff or patch view.
     <Tab>               Cycle focus between status, left diff, and right diff panes.
     <S-Tab>             Cycle focus backward across panes.
     u                   Update / refresh the status view.
-    q                   Close the status view.
+    q                   Close the status view (or close the diff panes when
+                        pressed inside a diff window).
 
 When :GitUStatus is initially opened, the side-by-side diff is hidden.
 Pressing `dd` opens the side-by-side (vimdiff) diff at the bottom, split into
@@ -249,6 +252,37 @@ In the [GitU:Commit] pane:
                         the "--- Files ---" section.
     <CR>                Jump focus to the diff pane, showing the diff for the
                         selected file under the cursor.
+
+Key Mappings in :GitUBlame:
+    <CR>                Re-blame the file at the parent commit prior to the
+                        selected line's commit.
+    <C-o>               Step backward in the blame commit history.
+    <C-i>               Step forward in the blame commit history.
+    yy                  Copy (yank) commit hash of the blame line under cursor.
+    go                  Open the commit on GitHub in the web browser.
+    gp                  Open the pull request containing the commit on GitHub.
+    <Tab>               Cycle focus forward across blame, file, and detail panes.
+    <S-Tab>             Cycle focus backward across panes.
+    u                   Refresh the blame view.
+    q                   Close the blame view.
+
+Key Mappings in :GitUIssue / :GitUPr / :GitUProject:
+    j / k               Navigate list or detail lines. Moving the cursor in
+                        the list pane automatically updates the detail and
+                        diff/item panes.
+    <CR>                In the list pane: force update details for the item
+                        under cursor.
+                        In the detail pane: filter PR diff to the file under
+                        "--- Files ---", or inspect the project item under
+                        "--- Items ---".
+    go                  Open the issue, pull request, or project in the browser.
+    yy                  Copy (yank) the `#number` of the selected item.
+    <C-j>               Scroll downwards in the sub-view (diff or detail pane).
+    <C-k>               Scroll upwards in the sub-view (diff or detail pane).
+    <Tab>               Cycle focus forward across panes.
+    <S-Tab>             Cycle focus backward across panes.
+    u                   Refresh the current view.
+    q                   Close the view.
 
 ==============================================================================
 6. OPTIONS                                                     *gitu-options*
@@ -348,6 +382,27 @@ Diff pane highlights:
     GitUDiffHeader      Diff headers (--- / +++). (default: diffSubname)
     GitUDiffHunk        Hunk boundary line (@@ ... @@). (default: diffLine)
 
+Blame pane highlights:
+    GitUBlameHash       Commit SHA hashes. (default: Identifier)
+    GitUBlameDate       Commit timestamp. (default: Comment)
+    GitUBlameAuthor     Author names enclosed in <>. (default: Type)
+
+GitHub (`gh`) pane highlights:
+    GitUGhNumber        Issue/PR/Project `#number`. (default: Identifier)
+    GitUGhHeader        Metadata headers (Title:, Author:, etc.). (default: Keyword)
+    GitUGhDivider       Section dividers (--- ... ---). (default: Title)
+    GitUGhLabels        Label brackets. (default: Statement)
+    GitUGhStateOpen     [OPEN] badge. (default: diffAdded)
+    GitUGhStateClosed   [CLOSED] badge. (default: diffRemoved)
+    GitUGhStateMerged   [MERGED] badge. (default: Constant)
+    GitUGhStateDraft    [DRAFT] badge. (default: Comment)
+    GitUGhBranch        PR branch info. (default: PreProc)
+    GitUGhAuthor        `@username` mentions. (default: Type)
+    GitUGhMeta          Project item counts. (default: Comment)
+    GitUGhFileModified  Changed file entries in PR detail. (default: Directory)
+    GitUGhStatusModified 'M' status indicator in PR detail. (default: diffChanged)
+    GitUGhItemStatus    Project item status badge. (default: Statement)
+
 ==============================================================================
 8. FILETYPES                                                   *gitu-filetypes*
 
@@ -355,7 +410,7 @@ Diff pane highlights:
     gitu-commit         Buffer filetype for the commit metadata pane.
     gitu-diff           Buffer filetype for the diff preview pane.
     gitu-status         Buffer filetype for the Git status viewer.
-    gitu-stage-head     Buffer filetype for the HEAD panel in 3-way staging.
+    gitu-blame          Buffer filetype for the Git blame annotation pane.
     gitu-gh-list        Buffer filetype for the GitHub issue/PR/project list pane.
     gitu-gh-detail      Buffer filetype for the GitHub issue/PR/project detail pane.
 

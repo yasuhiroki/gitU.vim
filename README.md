@@ -4,18 +4,17 @@ A Vim plugin for Git operations, written in Vim9 script.
 
 ## Features
 
-- **3-Pane Git Log Viewer (`:GitULog`)**: Interactive commit log graph, commit details/file list, and diff preview panes in a new tab page.
-- **Commit Actions (`a`)**: Extensible action runner on the selected commit in `:GitULog`. Supports `fixup` to create a `git commit --fixup` with currently staged changes.
+- **3-Pane Git Log Viewer (`:GitULog`)**: Interactive commit log graph (including unstaged/staged changes and stashes), commit details/file list, and diff preview panes in a new tab page.
+- **Commit Actions (`a`, `ri`)**: Action runner on the selected commit in `:GitULog`. Supports `fixup` (`f`) to create a `git commit --fixup` with staged changes, and `rebase` (`r` / `ri`) to launch an interactive rebase (`git rebase -i`) in a terminal buffer.
 - **Interactive Git Status (`:GitUStatus` / `:GitU`)**: Fast overview of staged, unstaged, and untracked files.
-  - `<<`: Stage file (`git add`)
-  - `>>`: Unstage file (`git restore --staged`)
-  - `dd`: View diff of the file under cursor
-  - `pp`: 3-way vertical patch editor (`git add -p` / edit mode)
+  - `<<` / `>>`: Stage (`git add`) / unstage (`git restore --staged`) file(s)
+  - `dd`: Toggle side-by-side (`vimdiff`) diff preview (while open, automatically updates on cursor move; pre-detects large diffs and delays rendering by 3 seconds)
+  - `pp`: 3-way vertical patch editor (`HEAD` | `STAGE` | `CURRENT`)
+  - `o` / `gf` / `<CR>`: Open the file under cursor (`<C-o>` / `<C-i>` navigates back/forward while ignoring diff buffers)
+- **Git Commit Editor (`:GitUCommit`)**: Opens a commit editor in a new tab respecting `commit.template`, `core.commentChar`, `commit.verbose`, `prepare-commit-msg` hooks, and merge/squash messages.
+- **3-Pane Git Blame Viewer (`:GitUBlame`)**: Inspect line-by-line blame annotations alongside commit details/diff and file contents, with `<CR>` to blame parent commits and `<C-o>` / `<C-i>` history navigation.
 - **Asynchronous Git Proxy (`:GitU <args...>`)**: Run any Git commands asynchronously directly from Vim with completion (e.g., `:GitU push`, `:GitU fetch`, `:GitU checkout <branch>`). Running `:GitU` without arguments opens the status viewer.
-- **3-Way Vertical Patch Editor**: Splits the lower half of the status window into `HEAD`, `STAGE`, and `CURRENT` side-by-side in Vim diff mode. Directly updates the Git index on `:w`.
-- **Asynchronous Execution**: Git commands run asynchronously without freezing the editor.
-- **Dedicated Filetypes & Syntax**: Clean syntax highlighting and isolated buffer keymaps.
-- **Optional GitHub CLI (`gh`) Integration (`:GitUIssue`, `:GitUPr`, `:GitUProject`)**: Multi-pane viewers for listing and inspecting GitHub Issues, Pull Requests (with file-filterable diffs), and Projects/items.
+- **Optional GitHub CLI (`gh`) Integration (`:GitUIssue`, `:GitUPr`, `:GitUProject`, `:GitUGh`)**: Multi-pane viewers for listing and inspecting GitHub Issues, Pull Requests (with file-filterable diffs), and Projects/items.
 
 ## Requirements
 
@@ -45,6 +44,10 @@ A Vim plugin for Git operations, written in Vim9 script.
 :GitUCommit
 :GitUCommit --amend
 
+" Open 3-pane interactive Git blame viewer for the current file
+:GitUBlame
+:GitUBlame HEAD~3
+
 " Optional GitHub CLI (gh) views (list & show)
 :GitUIssue
 :GitUIssue show 123
@@ -52,6 +55,7 @@ A Vim plugin for Git operations, written in Vim9 script.
 :GitUPr show 45
 :GitUProject
 :GitUProject show 1 --owner <owner>
+:GitUGh issue list --state all
 ```
 
 ### Key Mappings
@@ -59,27 +63,55 @@ A Vim plugin for Git operations, written in Vim9 script.
 #### Within `:GitULog` panes:
 - `q`: Close the GitU view and cancel background jobs
 - `u`: Update / refresh the view
-- `a`: Action menu for selected commit (type `fixup` or `f` to create a fixup commit)
+- `a`: Action prompt for selected commit (`fixup` / `f`, `rebase` / `r` / `ri`)
+- `ri`: Start interactive rebase (`git rebase -i`) targeting the selected commit
 - `yy` (in log pane): Copy commit hash of the current line
 - `go`: Open the commit on GitHub in the web browser
 - `gp`: Open the pull request containing the commit on GitHub in the web browser
+- `<C-j>` / `<C-k>`: Scroll downwards / upwards in the diff pane without moving cursor focus
 - `<Tab>` / `<S-Tab>`: Cycle focus across panes
-- `<CR>` (in log pane): Inspect commit under cursor
+- `<CR>` (in log pane): Force update commit details and diff under cursor
 - `<CR>` (in commit pane): Jump to diff of the selected file
 
 #### Within `:GitUStatus` buffer:
 - `<<` (Normal / Visual): Stage the file(s) under cursor or in visual selection (`git add`)
 - `>>` (Normal / Visual): Unstage the file(s) under cursor or in visual selection (`git restore --staged`)
-- `dd`: View diff of the file under cursor
+- `dd`: Toggle side-by-side (`vimdiff`) diff preview of the file under cursor (focus stays on status window)
 - `pp`: Open 3-way vertical patch editor (`HEAD` | `STAGE` | `CURRENT`)
 - `cc`: Open commit editor tab (`:GitUCommit`)
+- `o` / `gf` / `<CR>`: Open the file under cursor in the current window
+- `<C-o>` / `<C-i>`: Navigate jumplist backward / forward (ignoring status diff buffers)
+- `<C-j>` / `<C-k>`: Scroll downwards / upwards in the diff or patch view without moving cursor focus
+- `<Tab>` / `<S-Tab>`: Cycle focus across status and diff panes
 - `u`: Update / refresh the status view
-- `q`: Close the status view
+- `q`: Close the status view (or close the diff preview when pressed inside a diff pane)
 
 #### Within 3-Way Patch Editor (`pp`):
 - `do` / `dp`: Pull or put diff changes across panels
 - `:w` (in center STAGE panel): Write staged changes directly into the Git index
+- `<C-j>` / `<C-k>`: Scroll downwards / upwards across the 3 panels
 - `q`: Exit diff mode, close panels, and return to status view
+
+#### Within `:GitUBlame` buffer:
+- `<CR>`: Re-blame file at the parent commit prior to the selected line's commit
+- `<C-o>` / `<C-i>`: Step backward / forward through blame commit history
+- `yy`: Copy commit hash of the current blame line
+- `go`: Open the commit on GitHub in the web browser
+- `gp`: Open the pull request containing the commit on GitHub in the web browser
+- `<Tab>` / `<S-Tab>`: Cycle focus across panes
+- `u`: Refresh the blame view
+- `q`: Close the blame view
+
+#### Within `:GitUIssue` / `:GitUPr` / `:GitUProject` panes:
+- `j` / `k`: Navigate items (automatically updates detail and diff/item panes)
+- `<CR>` (in list pane): Force update details for the item under cursor
+- `<CR>` (in detail pane): Filter PR diff to the selected file under `--- Files ---`, or inspect the selected Project item under `--- Items ---`
+- `go`: Open the current issue, pull request, or project in the web browser
+- `yy`: Copy the `#number` of the current item
+- `<C-j>` / `<C-k>`: Scroll downwards / upwards in the sub-view (diff / detail pane)
+- `<Tab>` / `<S-Tab>`: Cycle focus across panes
+- `u`: Refresh the view
+- `q`: Close the view
 
 ## Configuration
 
@@ -87,8 +119,32 @@ A Vim plugin for Git operations, written in Vim9 script.
 " Height (in rows) of the top-right commit detail pane in :GitULog (default: 15)
 let g:gitu_commit_height = 15
 
+" Maximum number of commits fetched by default in :GitULog (default: 1000, 0 for unlimited)
+let g:gitu_log_max_count = 1000
+
 " Height (in rows) of the status window when split with diff / patch panels (default: 15)
 let g:gitu_status_height = 15
+
+" Debounce delay (ms) before updating diff on cursor move for normal files in :GitUStatus (default: 50)
+let g:gitu_diff_delay = 50
+
+" Delay (ms) before rendering large diffs on cursor move in :GitUStatus (default: 3000)
+let g:gitu_large_diff_delay = 3000
+
+" Line-change threshold (added + deleted) for treating a diff as large (default: 500)
+let g:gitu_large_diff_lines = 500
+
+" File size threshold (bytes) for treating a worktree file diff as large (default: 102400)
+let g:gitu_large_diff_bytes = 102400
+
+" Height (in rows) of the top commit detail/diff pane in :GitUBlame (default: 15)
+let g:gitu_blame_detail_height = 15
+
+" Width (in columns) of the left blame annotation pane in :GitUBlame (default: 55)
+let g:gitu_blame_width = 55
+
+" Executable name or path for GitHub CLI (default: 'gh')
+let g:gitu_gh_executable = 'gh'
 ```
 
 ## License
