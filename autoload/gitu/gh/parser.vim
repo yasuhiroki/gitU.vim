@@ -91,9 +91,10 @@ export def FormatDate(iso_str: any): string
     if type(iso_str) != v:t_string || iso_str == ''
         return '-'
     endif
-    var matches = matchlist(iso_str, '\v^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})')
+    var matches = matchlist(iso_str, '\v^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})%(:\d{2}%(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$')
     if len(matches) >= 3 && matches[1] != ''
-        return matches[1] .. ' ' .. matches[2]
+        var tz = get(matches, 3, '')
+        return matches[1] .. ' ' .. matches[2] .. tz
     endif
     return iso_str
 enddef
