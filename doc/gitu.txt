@@ -398,6 +398,7 @@ GitHub (`gh`) pane highlights:
     GitUGhStateDraft    [DRAFT] badge. (default: Comment)
     GitUGhBranch        PR branch info. (default: PreProc)
     GitUGhAuthor        `@username` mentions. (default: Type)
+    GitUGhCommentDate   Comment timestamp in detail pane. (default: Comment)
     GitUGhMeta          Project item counts. (default: Comment)
     GitUGhFileModified  Changed file entries in PR detail. (default: Directory)
     GitUGhStatusModified 'M' status indicator in PR detail. (default: diffChanged)

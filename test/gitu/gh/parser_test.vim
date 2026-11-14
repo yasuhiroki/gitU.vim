@@ -200,11 +200,58 @@ def TestProjectParsingAndRendering()
     assert_true(index(item_lines, 'Support issue, pr, project in GitU.') >= 0)
 enddef
 
+def TestDetailMarkdownSyntax()
+    syntax on
+    enew!
+    setlocal buftype=nofile bufhidden=wipe noswapfile
+    setfiletype gitu-gh-detail
+
+    var lines = [
+        'Issue:     #12 [OPEN]',
+        'Created:   2026-11-01 09:15Z',
+        '',
+        '--- Description ---',
+        '# Heading 1',
+        'Text with **bold** and `inline_code` and #34',
+        '```vim',
+        'echo 1',
+        '```',
+        '',
+        '--- Comments (1) ---',
+        '@dave (2026-11-02 10:00Z):',
+        '  ## Subheading',
+        '  > blockquote',
+        '  - list item with **bold**',
+        '',
+        '--- Files ---',
+        'M	autoload/a.vim (+15/-5)',
+    ]
+    setline(1, lines)
+    redraw!
+
+    assert_equal('GitUGhHeader', synIDattr(synID(1, 1, 1), 'name'))
+    assert_equal('GitUGhDivider', synIDattr(synID(4, 1, 1), 'name'))
+    assert_equal('markdownH1', synIDattr(synID(5, 3, 1), 'name'))
+    assert_equal('markdownBold', synIDattr(synID(6, 13, 1), 'name'))
+    assert_equal('markdownCode', synIDattr(synID(6, 25, 1), 'name'))
+    assert_equal('GitUGhNumber', synIDattr(synID(6, 42, 1), 'name'))
+    assert_equal('markdownCodeBlock', synIDattr(synID(8, 1, 1), 'name'))
+    assert_equal('GitUGhAuthor', synIDattr(synID(12, 1, 1), 'name'))
+    assert_equal('GitUGhCommentDate', synIDattr(synID(12, 7, 1), 'name'))
+    assert_equal('markdownH2', synIDattr(synID(13, 6, 1), 'name'))
+    assert_equal('markdownBlockquote', synIDattr(synID(14, 3, 1), 'name'))
+    assert_equal('markdownListMarker', synIDattr(synID(15, 3, 1), 'name'))
+    assert_equal('markdownBold', synIDattr(synID(15, 22, 1), 'name'))
+    assert_equal('GitUGhStatusModified', synIDattr(synID(18, 1, 1), 'name'))
+    bwipeout!
+enddef
+
 def RunAll()
     TestNormalizeArgs()
     TestIssueParsingAndRendering()
     TestPrParsingAndRendering()
     TestProjectParsingAndRendering()
+    TestDetailMarkdownSyntax()
 
     if len(v:errors) > 0
         for err in v:errors
