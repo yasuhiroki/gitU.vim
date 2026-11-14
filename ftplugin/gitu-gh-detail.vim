@@ -1,9 +1,15 @@
 vim9script
 
-if exists('b:did_ftplugin')
+if exists('b:did_gitu_gh_detail_ftplugin')
     finish
 endif
+b:did_gitu_gh_detail_ftplugin = 1
 b:did_ftplugin = 1
+if exists('b:undo_ftplugin')
+    b:undo_ftplugin ..= ' | unlet! b:did_gitu_gh_detail_ftplugin'
+else
+    b:undo_ftplugin = 'unlet! b:did_gitu_gh_detail_ftplugin'
+endif
 
 import autoload 'gitu/gh/view.vim' as gh_view
 

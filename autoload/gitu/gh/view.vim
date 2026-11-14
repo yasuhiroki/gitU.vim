@@ -603,7 +603,7 @@ def OpenByKind(kind: string, raw_args: list<string>)
 
     rightbelow vnew
     var detail_winid: number = win_getid()
-    var detail_bufnr: number = buffer.InitCurrentScratch('gitu-gh-detail', printf('[GitU:%sDetail #%s]', label, key))
+    var detail_bufnr: number = buffer.InitCurrentScratch('markdown.gitu-gh-detail', printf('[GitU:%sDetail #%s]', label, key))
     b:gitu_view_id = view_id
 
     var sub_winid: number = -1
@@ -618,7 +618,7 @@ def OpenByKind(kind: string, raw_args: list<string>)
     elseif kind == 'project'
         rightbelow new
         sub_winid = win_getid()
-        sub_bufnr = buffer.InitCurrentScratch('gitu-gh-detail', printf('[GitU:ProjectItem #%s]', key))
+        sub_bufnr = buffer.InitCurrentScratch('markdown.gitu-gh-detail', printf('[GitU:ProjectItem #%s]', key))
         b:gitu_view_id = view_id
     endif
 

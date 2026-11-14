@@ -413,7 +413,8 @@ GitHub (`gh`) pane highlights:
     gitu-status         Buffer filetype for the Git status viewer.
     gitu-blame          Buffer filetype for the Git blame annotation pane.
     gitu-gh-list        Buffer filetype for the GitHub issue/PR/project list pane.
-    gitu-gh-detail      Buffer filetype for the GitHub issue/PR/project detail pane.
+    markdown.gitu-gh-detail
+                        Buffer filetype for the GitHub issue/PR/project detail pane.
 
 ==============================================================================
 vim:tw=78:ts=8:ft=help:norl:

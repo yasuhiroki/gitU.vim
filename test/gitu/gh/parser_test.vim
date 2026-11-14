@@ -201,10 +201,11 @@ def TestProjectParsingAndRendering()
 enddef
 
 def TestDetailMarkdownSyntax()
+    filetype plugin on
     syntax on
     enew!
     setlocal buftype=nofile bufhidden=wipe noswapfile
-    setfiletype gitu-gh-detail
+    setlocal filetype=markdown.gitu-gh-detail
 
     var lines = [
         'Issue:     #12 [OPEN]',
@@ -213,6 +214,7 @@ def TestDetailMarkdownSyntax()
         '--- Description ---',
         '# Heading 1',
         'Text with **bold** and `inline_code` and #34',
+        '> blockquote',
         '```vim',
         'echo 1',
         '```',
@@ -220,7 +222,6 @@ def TestDetailMarkdownSyntax()
         '--- Comments (1) ---',
         '@dave (2026-11-02 10:00Z):',
         '  ## Subheading',
-        '  > blockquote',
         '  - list item with **bold**',
         '',
         '--- Files ---',
@@ -229,17 +230,19 @@ def TestDetailMarkdownSyntax()
     setline(1, lines)
     redraw!
 
+    assert_equal(1, get(b:, 'did_gitu_gh_detail_ftplugin', 0))
+    assert_equal('gitu-gh-detail', get(b:, 'current_syntax', ''))
     assert_equal('GitUGhHeader', synIDattr(synID(1, 1, 1), 'name'))
     assert_equal('GitUGhDivider', synIDattr(synID(4, 1, 1), 'name'))
     assert_equal('markdownH1', synIDattr(synID(5, 3, 1), 'name'))
     assert_equal('markdownBold', synIDattr(synID(6, 13, 1), 'name'))
     assert_equal('markdownCode', synIDattr(synID(6, 25, 1), 'name'))
     assert_equal('GitUGhNumber', synIDattr(synID(6, 42, 1), 'name'))
-    assert_equal('markdownCodeBlock', synIDattr(synID(8, 1, 1), 'name'))
-    assert_equal('GitUGhAuthor', synIDattr(synID(12, 1, 1), 'name'))
-    assert_equal('GitUGhCommentDate', synIDattr(synID(12, 7, 1), 'name'))
-    assert_equal('markdownH2', synIDattr(synID(13, 6, 1), 'name'))
-    assert_equal('markdownBlockquote', synIDattr(synID(14, 3, 1), 'name'))
+    assert_equal('markdownBlockquote', synIDattr(synID(7, 1, 1), 'name'))
+    assert_equal('markdownCodeBlock', synIDattr(synID(9, 1, 1), 'name'))
+    assert_equal('GitUGhAuthor', synIDattr(synID(13, 1, 1), 'name'))
+    assert_equal('GitUGhCommentDate', synIDattr(synID(13, 7, 1), 'name'))
+    assert_equal('markdownH2', synIDattr(synID(14, 6, 1), 'name'))
     assert_equal('markdownListMarker', synIDattr(synID(15, 3, 1), 'name'))
     assert_equal('markdownBold', synIDattr(synID(15, 22, 1), 'name'))
     assert_equal('GitUGhStatusModified', synIDattr(synID(18, 1, 1), 'name'))

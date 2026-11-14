@@ -174,6 +174,7 @@ def TestIssueListAndShow()
         var state = gh_view.GetState()
         var ok = WaitFor((): bool => len(keys(state.line_map)) == 2 && getbufline(state.detail_bufnr, 1)[0] =~ '^Issue:\s\+#10', 3000)
         assert_true(ok, 'Timed out waiting for issue list and detail #10')
+        assert_equal('markdown.gitu-gh-detail', getbufvar(state.detail_bufnr, '&filetype'))
 
         assert_equal(state.list_winid, win_getid(), 'Focus should start on issue list')
 
