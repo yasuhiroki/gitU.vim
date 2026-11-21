@@ -391,7 +391,8 @@ Diff pane highlights:
 
 Blame pane highlights:
     GitUBlameHash       Commit SHA hashes. (default: Identifier)
-    GitUBlameDate       Commit timestamp. (default: Comment)
+    GitUBlameDate       Commit timestamp fallback. (default: Comment)
+    GitUBlameDate0..9   Commit timestamp heat map (0: newest/peach -> 9: oldest/brown).
     GitUBlameAuthor     Author names enclosed in <>. (default: Type)
 
 GitHub (`gh`) pane highlights:

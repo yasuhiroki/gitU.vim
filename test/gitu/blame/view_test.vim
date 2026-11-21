@@ -66,6 +66,16 @@ def TestBlameOpenAndHistoryNavigation()
         assert_match('^\d\{4\}-\d\{2\}-\d\{2\} \d\{2\}:\d\{2\} commit 3 <TestUser>$', blame_lines[0])
         assert_match('^\d\{4\}-\d\{2\}-\d\{2\} \d\{2\}:\d\{2\} commit 2 <TestUser>$', blame_lines[1])
 
+        # Verify date age text properties: commit 3 is newer -> GitUBlameDate0, commit 2 is older -> GitUBlameDate9
+        var props1 = prop_list(1, {'bufnr': state.blame_bufnr})
+        assert_equal(1, len(props1))
+        assert_equal('GitUBlameDate0', props1[0].type)
+        assert_equal(16, props1[0].length)
+        var props2 = prop_list(2, {'bufnr': state.blame_bufnr})
+        assert_equal(1, len(props2))
+        assert_equal('GitUBlameDate9', props2[0].type)
+        assert_equal(16, props2[0].length)
+
         # Verify detail window loaded commit 3 and diff
         ok = WaitFor((): bool => len(filter(getbufline(state.detail_bufnr, 1, '$'), (_, l: string): bool => stridx(l, 'commit 3') >= 0)) > 0, 3000)
         assert_true(ok, 'Timed out waiting for detail of commit 3')
@@ -167,8 +177,68 @@ def TestBlameCustomDetailHeight()
     endtry
 enddef
 
+def TestCalculateAgeIndices()
+    # Empty
+    assert_equal([], blame.CalculateAgeIndices([]))
+
+    # Single entry
+    var entries1 = [{author_time: 1000}]
+    assert_equal([0], blame.CalculateAgeIndices(entries1))
+
+    # All identical times
+    var entries_same = [{author_time: 1000}, {author_time: 1000}]
+    assert_equal([0, 0], blame.CalculateAgeIndices(entries_same))
+
+    # Two entries (oldest -> 9, newest -> 0)
+    var entries2 = [
+        {author_time: 2000}, # newest -> 0 (peach)
+        {author_time: 1000}, # oldest -> 9 (brown)
+    ]
+    assert_equal([0, 9], blame.CalculateAgeIndices(entries2))
+
+    # Multiple entries
+    var entries_multi = [
+        {author_time: 1000}, # oldest -> 9
+        {author_time: 1500}, # middle -> 5
+        {author_time: 2000}, # newest -> 0
+        {author_time: 0},    # uncommitted -> 0
+    ]
+    assert_equal([9, 5, 0, 0], blame.CalculateAgeIndices(entries_multi))
+enddef
+
+def TestApplyDateAgeHighlights()
+    new
+    var bufnr = bufnr('%')
+    setline(1, [
+        '2026-11-20 14:00 Commit 1 <Alice>',
+        '2026-11-10 10:00 Commit 2 <Bob>',
+    ])
+    var entries = [
+        {author_time: 2000},
+        {author_time: 1000},
+    ]
+
+    blame.ApplyDateAgeHighlights(bufnr, entries)
+
+    var props_line1 = prop_list(1, {'bufnr': bufnr})
+    assert_equal(1, len(props_line1))
+    assert_equal('GitUBlameDate0', props_line1[0].type)
+    assert_equal(1, props_line1[0].col)
+    assert_equal(16, props_line1[0].length)
+
+    var props_line2 = prop_list(2, {'bufnr': bufnr})
+    assert_equal(1, len(props_line2))
+    assert_equal('GitUBlameDate9', props_line2[0].type)
+    assert_equal(1, props_line2[0].col)
+    assert_equal(16, props_line2[0].length)
+
+    bwipeout!
+enddef
+
 def RunAll()
     try
+        TestCalculateAgeIndices()
+        TestApplyDateAgeHighlights()
         TestBlameOpenAndHistoryNavigation()
         TestBlameCustomDetailHeight()
     catch

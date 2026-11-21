@@ -10,6 +10,120 @@ import autoload 'gitu/log/github.vim'
 var next_view_id: number = 0
 var views: dict<dict<any>> = {}
 
+const BLAME_DATE_PROP_PREFIX = 'GitUBlameDate'
+const BLAME_DATE_COLORS = [
+    {gui: '#ffeca7', cterm: 229},
+    {gui: '#ffdd8c', cterm: 222},
+    {gui: '#ffdd7c', cterm: 221},
+    {gui: '#fba447', cterm: 215},
+    {gui: '#f68736', cterm: 208},
+    {gui: '#f37636', cterm: 202},
+    {gui: '#ca6632', cterm: 166},
+    {gui: '#c0513f', cterm: 167},
+    {gui: '#a2503a', cterm: 131},
+    {gui: '#793738', cterm: 95},
+]
+
+def EnsurePropTypes()
+    for i in range(10)
+        var name = BLAME_DATE_PROP_PREFIX .. string(i)
+        if !hlexists(name)
+            execute printf('highlight default %s guifg=%s ctermfg=%d', name, BLAME_DATE_COLORS[i].gui, BLAME_DATE_COLORS[i].cterm)
+        endif
+        if empty(prop_type_get(name))
+            prop_type_add(name, {'highlight': name})
+        endif
+    endfor
+enddef
+
+export def CalculateAgeIndices(entries: list<dict<any>>): list<number>
+    if empty(entries)
+        return []
+    endif
+
+    var min_time: number = 0
+    var max_time: number = 0
+    var has_valid_time: bool = false
+
+    for entry in entries
+        var t: number = get(entry, 'author_time', 0)
+        if t > 0
+            if !has_valid_time
+                min_time = t
+                max_time = t
+                has_valid_time = true
+            else
+                if t < min_time
+                    min_time = t
+                endif
+                if t > max_time
+                    max_time = t
+                endif
+            endif
+        endif
+    endfor
+
+    if !has_valid_time || max_time == min_time
+        return repeat([0], len(entries))
+    endif
+
+    var indices: list<number> = []
+    var span: float = (max_time - min_time) * 1.0
+    for entry in entries
+        var t: number = get(entry, 'author_time', 0)
+        if t <= 0
+            add(indices, 0)
+        else
+            var rate: float = (max_time - t) * 1.0 / span
+            var idx: number = float2nr(floor(rate * 10.0))
+            if idx >= 10
+                idx = 9
+            elseif idx < 0
+                idx = 0
+            endif
+            add(indices, idx)
+        endif
+    endfor
+
+    return indices
+enddef
+
+export def ApplyDateAgeHighlights(bufnr: number, entries: list<dict<any>>)
+    if !bufexists(bufnr)
+        return
+    endif
+
+    EnsurePropTypes()
+
+    var line_count: number = len(getbufline(bufnr, 1, '$'))
+    if line_count > 0
+        silent! prop_clear(1, line_count, {'bufnr': bufnr})
+    endif
+
+    if empty(entries)
+        return
+    endif
+
+    var indices = CalculateAgeIndices(entries)
+    var buckets: dict<list<list<number>>> = {}
+    for i in range(10)
+        buckets[string(i)] = []
+    endfor
+
+    for i in range(len(indices))
+        var lnum = i + 1
+        var color_idx = indices[i]
+        add(buckets[string(color_idx)], [lnum, 1, lnum, 17])
+    endfor
+
+    for i in range(10)
+        var items = buckets[string(i)]
+        if !empty(items)
+            prop_add_list({'type': BLAME_DATE_PROP_PREFIX .. string(i), 'bufnr': bufnr}, items)
+        endif
+    endfor
+enddef
+
 def SetWindowsBind(blame_winid: number, file_winid: number, enabled: bool)
     var val: number = enabled ? 1 : 0
     if blame_winid > 0 && win_id2win(blame_winid) > 0
@@ -117,6 +231,7 @@ def OnBlameLoaded(view_id: number, res: dict<any>)
         buffer.SetLines(cur_state.blame_bufnr, err_lines)
         buffer.SetLines(cur_state.file_bufnr, [])
         buffer.SetLines(cur_state.detail_bufnr, err_lines)
+        ApplyDateAgeHighlights(cur_state.blame_bufnr, [])
         cur_state.entries = []
         cur_state.loaded = true
         return
@@ -130,6 +245,7 @@ def OnBlameLoaded(view_id: number, res: dict<any>)
         buffer.SetLines(cur_state.blame_bufnr, ['(Empty file)'])
         buffer.SetLines(cur_state.file_bufnr, [''])
         buffer.SetLines(cur_state.detail_bufnr, ['(Empty file)'])
+        ApplyDateAgeHighlights(cur_state.blame_bufnr, [])
         cur_state.loaded = true
         return
     endif
@@ -140,6 +256,7 @@ def OnBlameLoaded(view_id: number, res: dict<any>)
     SetWindowsBind(cur_state.blame_winid, cur_state.file_winid, false)
     buffer.SetLines(cur_state.blame_bufnr, parsed.blame_lines)
     buffer.SetLines(cur_state.file_bufnr, parsed.file_lines)
+    ApplyDateAgeHighlights(cur_state.blame_bufnr, cur_state.entries)
 
     var target_lnum: number = get(hist_item, 'lnum', 1)
     var max_lnum: number = len(parsed.blame_lines)

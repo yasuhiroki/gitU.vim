@@ -225,6 +225,12 @@ g:gitu_status_height                                    *g:gitu_status_height*
     GitUDiffHeader      差分ヘッダー (--- / +++). (デフォルト: diffSubname)
     GitUDiffHunk        ハンク行 (@@ ... @@)。 (デフォルト: diffLine)
 
+Blame ペイン:
+    GitUBlameHash       コミットハッシュ。 (デフォルト: Identifier)
+    GitUBlameDate       コミット日時。 (デフォルト: Comment)
+    GitUBlameDate0..9   コミット日時のヒートマップ段階色 (0: 最新/肌色 -> 9: 最古/茶色)。
+    GitUBlameAuthor     <> 内の作者名。 (デフォルト: Type)
+
 ==============================================================================
 8. ファイルタイプ                                              *gitu-filetypes*
 
