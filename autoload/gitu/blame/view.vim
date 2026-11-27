@@ -299,36 +299,6 @@ def LoadBlame(view_id: number)
     })
 enddef
 
-def OnRepoResolved(
-    view_id: number,
-    key: string,
-    file_path: string,
-    initial_rev: string,
-    initial_lnum: number,
-    root: string,
-    stderr: list<string>
-)
-    if !has_key(views, key)
-        return
-    endif
-    if root == ''
-        var msg: list<string> = empty(stderr) ? ['Not a git repository.'] : stderr
-        buffer.SetLines(views[key].blame_bufnr, msg)
-        buffer.SetLines(views[key].file_bufnr, [])
-        views[key].loaded = true
-        return
-    endif
-
-    var rel_file = parser.ToRepoRelativePath(root, file_path)
-    views[key].cwd = root
-    views[key].history = [{
-        rev: initial_rev,
-        rel_file: rel_file,
-        lnum: initial_lnum,
-    }]
-    views[key].history_idx = 0
-    LoadBlame(view_id)
-enddef
 def SetupDetailPaneMappings()
     nnoremap <buffer> <silent> q <ScriptCmd>Close()<CR>
     nnoremap <buffer> <silent> <Tab> <ScriptCmd>CycleFocus(1)<CR>
@@ -356,9 +326,13 @@ export def Open(initial_rev: string = '')
         return
     endif
 
+    var repo_root: string = git.EnsureRepoRoot(fnamemodify(file_path, ':h'))
+    if repo_root == ''
+        return
+    endif
+
     var initial_lnum: number = line('.')
     var orig_filetype: string = &filetype
-    var initial_cwd: string = fnamemodify(file_path, ':h')
 
     next_view_id += 1
     var view_id: number = next_view_id
@@ -401,9 +375,10 @@ export def Open(initial_rev: string = '')
 
     win_gotoid(blame_winid)
 
+    var rel_file: string = parser.ToRepoRelativePath(repo_root, file_path)
     views[key] = {
         id: view_id,
-        cwd: initial_cwd,
+        cwd: repo_root,
         file_path: file_path,
         detail_bufnr: detail_bufnr,
         detail_winid: detail_winid,
@@ -412,8 +387,12 @@ export def Open(initial_rev: string = '')
         blame_winid: blame_winid,
         file_winid: file_winid,
         entries: [],
-        history: [],
-        history_idx: -1,
+        history: [{
+            rev: initial_rev,
+            rel_file: rel_file,
+            lnum: initial_lnum,
+        }],
+        history_idx: 0,
         loaded: false,
         current_hash: '',
     }
@@ -422,9 +401,7 @@ export def Open(initial_rev: string = '')
     buffer.SetLines(blame_bufnr, ['Loading git blame...'])
     buffer.SetLines(file_bufnr, ['Loading file...'])
 
-    git.ResolveRepoRoot(initial_cwd, (root: string, stderr: list<string>) => {
-        OnRepoResolved(view_id, key, file_path, initial_rev, initial_lnum, root, stderr)
-    })
+    LoadBlame(view_id)
 enddef
 
 def GetCurrentLineEntry(state: dict<any>): dict<any>

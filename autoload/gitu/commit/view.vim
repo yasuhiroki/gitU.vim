@@ -117,24 +117,20 @@ def OpenCommitTab(repo_root: string, extra_args: list<string>)
 enddef
 
 export def Open(...extra_args: list<string>)
-    var initial_cwd: string = git.ResolveInitialCwd()
+    var repo_root: string = git.EnsureRepoRoot()
+    if repo_root == ''
+        return
+    endif
 
-    git.ResolveRepoRoot(initial_cwd, (repo_root: string, stderr: list<string>) => {
-        if repo_root == ''
-            notify.Error(empty(stderr) ? 'Not a git repository.' : join(stderr, ' '))
+    if parser.RequiresStagedChanges(extra_args)
+        system(['git', '-C', repo_root, 'diff', '--cached', '--quiet'])
+        if v:shell_error == 0
+            notify.Warn('nothing to commit (use git add or << in :GitUStatus to stage changes)')
             return
         endif
+    endif
 
-        if parser.RequiresStagedChanges(extra_args)
-            system('git -C ' .. fnameescape(repo_root) .. ' diff --cached --quiet')
-            if v:shell_error == 0
-                notify.Warn('nothing to commit (use git add or << in :GitUStatus to stage changes)')
-                return
-            endif
-        endif
-
-        OpenCommitTab(repo_root, extra_args)
-    })
+    OpenCommitTab(repo_root, extra_args)
 enddef
 
 export def Complete(arg_lead: string, cmd_line: string, cursor_pos: number): list<string>

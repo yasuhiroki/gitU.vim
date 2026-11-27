@@ -462,7 +462,10 @@ def LoadStatus(view_id: number)
 enddef
 
 export def Open()
-    var initial_cwd: string = git.ResolveInitialCwd()
+    var repo_root: string = git.EnsureRepoRoot()
+    if repo_root == ''
+        return
+    endif
 
     next_view_id += 1
     var view_id: number = next_view_id
@@ -478,7 +481,7 @@ export def Open()
 
     views[key] = {
         id: view_id,
-        cwd: initial_cwd,
+        cwd: repo_root,
         bufnr: bufnr,
         winid: winid,
         line_map: {},
@@ -496,24 +499,10 @@ export def Open()
         current_diff_section: '',
         cursor_timer: -1,
         is_hidden: false,
-        initialized: false,
     }
 
     buffer.SetLines(bufnr, ['Loading git status...'])
-
-    git.ResolveRepoRoot(initial_cwd, (root: string, stderr: list<string>) => {
-        if !has_key(views, key)
-            return
-        endif
-        if root == ''
-            var msg: list<string> = empty(stderr) ? ['Not a git repository.'] : stderr
-            buffer.SetLines(views[key].bufnr, msg)
-            return
-        endif
-        views[key].cwd = root
-        views[key].initialized = true
-        LoadStatus(view_id)
-    })
+    LoadStatus(view_id)
 enddef
 
 export def Refresh()
@@ -996,7 +985,7 @@ export def OnBufEnter(abuf: number = -1)
     endif
     var state = views[key]
     CleanDiffJumpList(win_getid())
-    if !get(state, 'initialized', false) || !get(state, 'is_hidden', false)
+    if !get(state, 'is_hidden', false)
         return
     endif
     state.is_hidden = false

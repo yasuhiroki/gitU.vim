@@ -121,10 +121,35 @@ def TestCommitWithTemplateConfig()
     endtry
 enddef
 
+def TestCommitNotGitRepo()
+    var temp_dir = printf('/tmp/test_commit_nongit_%d_%d', getpid(), localtime())
+    mkdir(temp_dir, 'p')
+    var orig_cwd = getcwd()
+
+    try
+        enew!
+        execute 'cd ' .. fnameescape(temp_dir)
+        var tabs_before = tabpagenr('$')
+        var orig_bufnr = bufnr('%')
+
+        messages clear
+        commit.Open()
+
+        assert_equal(tabs_before, tabpagenr('$'), 'Should not open tab outside git repository')
+        assert_equal(orig_bufnr, bufnr('%'), 'Should stay in original buffer outside git repository')
+        assert_notequal('gitcommit', &filetype)
+        assert_match('git\|repository', execute('messages'))
+    finally
+        execute 'cd ' .. fnameescape(orig_cwd)
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     TestCommitWriteAndQuit()
     TestGitUCommitProxy()
     TestCommitWithTemplateConfig()
+    TestCommitNotGitRepo()
 
     var errors = v:errors
     if len(errors) > 0

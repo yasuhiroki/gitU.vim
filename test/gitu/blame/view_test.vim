@@ -235,12 +235,37 @@ def TestApplyDateAgeHighlights()
     bwipeout!
 enddef
 
+def TestBlameNotGitRepo()
+    var temp_dir = printf('/tmp/test_blame_nongit_%d_%d', getpid(), localtime())
+    mkdir(temp_dir, 'p')
+    var file_path = temp_dir .. '/outside.txt'
+    writefile(['hello'], file_path)
+
+    try
+        execute 'edit ' .. fnameescape(file_path)
+        var tabs_before = tabpagenr('$')
+        var orig_bufnr = bufnr('%')
+
+        messages clear
+        blame.Open()
+
+        assert_equal(tabs_before, tabpagenr('$'), 'Should not open tab outside git repository')
+        assert_equal(orig_bufnr, bufnr('%'), 'Should stay in original buffer outside git repository')
+        assert_true(empty(blame.GetState()), 'Should not register blame view outside git repository')
+        assert_match('git\|repository', execute('messages'))
+    finally
+        silent! bdelete!
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     try
         TestCalculateAgeIndices()
         TestApplyDateAgeHighlights()
         TestBlameOpenAndHistoryNavigation()
         TestBlameCustomDetailHeight()
+        TestBlameNotGitRepo()
     catch
         echomsg 'EXCEPTION: ' .. v:exception .. ' at ' .. v:throwpoint
         cquit!

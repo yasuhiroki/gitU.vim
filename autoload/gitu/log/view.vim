@@ -384,8 +384,11 @@ def LoadLog(view_id: number)
 enddef
 
 export def Open(...extra_args: list<string>)
+    var repo_root: string = git.EnsureRepoRoot()
+    if repo_root == ''
+        return
+    endif
     var normalized_args = parser.NormalizeArgs(extra_args)
-    var initial_cwd: string = git.ResolveInitialCwd()
 
     next_view_id += 1
     var view_id: number = next_view_id
@@ -417,7 +420,7 @@ export def Open(...extra_args: list<string>)
 
     views[key] = {
         id: view_id,
-        cwd: initial_cwd,
+        cwd: repo_root,
         extra_args: normalized_args,
         log_bufnr: log_bufnr,
         commit_bufnr: commit_bufnr,
@@ -443,20 +446,7 @@ export def Open(...extra_args: list<string>)
     buffer.SetLines(commit_bufnr, ['Loading commit details...'])
     buffer.SetLines(diff_bufnr, ['Loading diff...'])
 
-    git.ResolveRepoRoot(initial_cwd, (root: string, stderr: list<string>) => {
-        if !has_key(views, key)
-            return
-        endif
-        if root == ''
-            var msg: list<string> = empty(stderr) ? ['Not a git repository.'] : stderr
-            buffer.SetLines(views[key].log_bufnr, msg)
-            buffer.SetLines(views[key].commit_bufnr, [])
-            buffer.SetLines(views[key].diff_bufnr, [])
-            return
-        endif
-        views[key].cwd = root
-        LoadLog(view_id)
-    })
+    LoadLog(view_id)
 enddef
 
 def DoLogCursorMoved(view_id: number, force: bool)

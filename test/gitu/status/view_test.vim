@@ -326,10 +326,35 @@ def TestStatusGoToFileAndJumpBack()
     endtry
 enddef
 
+def TestStatusNotGitRepo()
+    var temp_dir = printf('/tmp/test_status_nongit_%d_%d', getpid(), localtime())
+    mkdir(temp_dir, 'p')
+    var orig_cwd = getcwd()
+
+    try
+        enew!
+        execute 'cd ' .. fnameescape(temp_dir)
+        var tabs_before = tabpagenr('$')
+        var orig_bufnr = bufnr('%')
+
+        messages clear
+        status.Open()
+
+        assert_equal(tabs_before, tabpagenr('$'), 'Should not open tab outside git repository')
+        assert_equal(orig_bufnr, bufnr('%'), 'Should stay in original buffer outside git repository')
+        assert_true(empty(status.GetState()), 'Should not register status view outside git repository')
+        assert_match('git\|repository', execute('messages'))
+    finally
+        execute 'cd ' .. fnameescape(orig_cwd)
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     TestStatusDiffOnDdAndCursorMove()
     TestStatusLargeDiffDelay()
     TestStatusGoToFileAndJumpBack()
+    TestStatusNotGitRepo()
 
     var errors = v:errors
     if len(errors) > 0
