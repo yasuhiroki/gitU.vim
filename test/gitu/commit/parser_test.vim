@@ -176,6 +176,43 @@ def TestComplete()
     assert_equal(['--amend'], filtered)
 enddef
 
+def TestBuildCommitEditorStateConfigAndAmend()
+    var temp_dir = printf('/tmp/test_commit_state_%d_%d', getpid(), localtime())
+    mkdir(temp_dir, 'p')
+
+    system(['git', '-C', temp_dir, 'init', '-b', 'main'])
+    system(['git', '-C', temp_dir, 'config', 'user.name', 'Test'])
+    system(['git', '-C', temp_dir, 'config', 'user.email', 'test@example.com'])
+    system(['git', '-C', temp_dir, 'config', 'core.commentChar', ';'])
+    system(['git', '-C', temp_dir, 'config', 'commit.template', ''])
+    system(['git', '-C', temp_dir, 'config', 'commit.verbose', 'true'])
+
+    writefile(['first'], temp_dir .. '/a.txt')
+    system(['git', '-C', temp_dir, 'add', 'a.txt'])
+    system(['git', '-C', temp_dir, 'commit', '-m', 'init commit'])
+
+    writefile(['first', 'second'], temp_dir .. '/a.txt')
+    system(['git', '-C', temp_dir, 'add', 'a.txt'])
+
+    try
+        var state = parser.BuildCommitEditorState(temp_dir)
+        assert_equal(';', state.comment_char)
+        assert_equal('', state.lines[0])
+        assert_equal('', state.lines[1])
+        assert_match('^; Please enter the commit message', state.lines[2])
+        assert_true(index(state.lines, '; ------------------------ >8 ------------------------') >= 0)
+        assert_true(index(state.lines, '+second') >= 0)
+
+        var amend_state = parser.BuildCommitEditorState(temp_dir, ['--amend'])
+        assert_equal(';', amend_state.comment_char)
+        assert_equal('init commit', amend_state.lines[0])
+        assert_equal('', amend_state.lines[1])
+        assert_true(index(amend_state.lines, '; ------------------------ >8 ------------------------') >= 0)
+    finally
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     TestFilterCommitMessage()
     TestRequiresStagedChanges()
@@ -183,6 +220,7 @@ def RunAll()
     TestCommitTemplateFromConfigAndArgs()
     TestCommentCharAndScissors()
     TestComplete()
+    TestBuildCommitEditorStateConfigAndAmend()
 
     if len(v:errors) > 0
         for err in v:errors

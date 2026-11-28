@@ -59,75 +59,143 @@ export def ExtractTemplatePath(extra_args: list<string>): string
     return ''
 enddef
 
-export def ResolveTemplatePath(repo_root: string, extra_args: list<string> = []): string
-    var cli_path = ExtractTemplatePath(extra_args)
-    if cli_path != ''
-        var expanded = expand(cli_path)
-        if filereadable(expanded)
-            return expanded
-        elseif filereadable(repo_root .. '/' .. cli_path)
-            return repo_root .. '/' .. cli_path
-        endif
+def ResolveTemplateFromValue(repo_root: string, raw_path: string): string
+    if raw_path == ''
+        return ''
+    endif
+    var expanded: string = expand(raw_path)
+    if filereadable(expanded)
         return expanded
+    elseif filereadable(repo_root .. '/' .. raw_path)
+        return repo_root .. '/' .. raw_path
+    endif
+    return expanded
+enddef
+
+def NormalizeCommentChar(raw_char: string): string
+    if raw_char != '' && raw_char != 'auto'
+        return raw_char
+    endif
+    return '#'
+enddef
+
+def IsTruthyGitBool(raw_val: string): bool
+    var lowered: string = tolower(trim(raw_val))
+    return lowered == 'true' || lowered == '1' || lowered == 'yes' || lowered == 'on'
+enddef
+
+def ResolveGitPath(repo_root: string, path: string): string
+    var trimmed: string = trim(path)
+    if trimmed != '' && !filereadable(trimmed)
+        return repo_root .. '/' .. trimmed
+    endif
+    return trimmed
+enddef
+
+def ReadCommitConfig(repo_root: string): dict<string>
+    var cfg: dict<string> = {
+        comment_char: '#',
+        template: '',
+        verbose: '',
+    }
+    var lines: list<string> = systemlist([
+        'git', '-C', repo_root, 'config', '--get-regexp',
+        '^(core\.commentchar|commit\.template|commit\.verbose)$',
+    ])
+    if v:shell_error != 0
+        return cfg
+    endif
+    for line in lines
+        var space_idx: number = stridx(line, ' ')
+        var key: string = space_idx >= 0 ? line[0 : space_idx - 1] : line
+        var val: string = space_idx >= 0 ? line[space_idx + 1 :] : ''
+        if key ==# 'core.commentchar'
+            cfg.comment_char = NormalizeCommentChar(trim(val))
+        elseif key ==# 'commit.template'
+            cfg.template = trim(val)
+        elseif key ==# 'commit.verbose'
+            cfg.verbose = space_idx < 0 ? 'true' : trim(val)
+        endif
+    endfor
+    return cfg
+enddef
+
+export def ResolveTemplatePath(repo_root: string, extra_args: list<string> = []): string
+    var cli_path: string = ExtractTemplatePath(extra_args)
+    if cli_path != ''
+        return ResolveTemplateFromValue(repo_root, cli_path)
     endif
 
-    var config_path = trim(system('git -C ' .. fnameescape(repo_root) .. ' config --path --get commit.template'))
-    if v:shell_error == 0 && config_path != ''
-        var expanded = expand(config_path)
-        if filereadable(expanded)
-            return expanded
-        elseif filereadable(repo_root .. '/' .. config_path)
-            return repo_root .. '/' .. config_path
-        endif
-        return expanded
+    var config_lines: list<string> = systemlist(['git', '-C', repo_root, 'config', '--path', '--get', 'commit.template'])
+    if v:shell_error == 0 && !empty(config_lines)
+        return ResolveTemplateFromValue(repo_root, trim(config_lines[-1]))
     endif
 
     return ''
 enddef
 
 export def ResolveCommentChar(repo_root: string): string
-    var ch = trim(system('git -C ' .. fnameescape(repo_root) .. ' config --get core.commentChar'))
-    if v:shell_error == 0 && ch != '' && ch != 'auto'
-        return ch
+    var lines: list<string> = systemlist(['git', '-C', repo_root, 'config', '--get', 'core.commentChar'])
+    if v:shell_error == 0 && !empty(lines)
+        return NormalizeCommentChar(trim(lines[-1]))
     endif
     return '#'
 enddef
 
-export def BuildCommitTemplate(repo_root: string, extra_args: list<string> = []): list<string>
+export def BuildCommitEditorState(repo_root: string, extra_args: list<string> = []): dict<any>
+    var cfg: dict<string> = ReadCommitConfig(repo_root)
+    var c: string = cfg.comment_char
     var lines: list<string> = []
     var is_amend: bool = index(extra_args, '--amend') >= 0
-    var c: string = ResolveCommentChar(repo_root)
     var source: string = ''
     var sha: string = ''
+    var hook_path: string = ''
 
     if is_amend
         source = 'commit'
-        sha = trim(system('git -C ' .. fnameescape(repo_root) .. ' rev-parse HEAD'))
-        var prev_msg: string = trim(system('git -C ' .. fnameescape(repo_root) .. ' log -n 1 --format=%B HEAD'))
-        if v:shell_error == 0 && prev_msg != ''
-            lines = split(prev_msg, "\n")
+        var amend_lines: list<string> = systemlist(['git', '-C', repo_root, 'log', '-n', '1', '--format=%H%n%B', 'HEAD'])
+        if v:shell_error == 0 && !empty(amend_lines)
+            sha = trim(amend_lines[0])
+            var msg_lines: list<string> = len(amend_lines) > 1 ? amend_lines[1 :] : []
+            while len(msg_lines) > 0 && msg_lines[0] =~ '^\s*$'
+                remove(msg_lines, 0)
+            endwhile
+            while len(msg_lines) > 0 && msg_lines[-1] =~ '^\s*$'
+                remove(msg_lines, -1)
+            endwhile
+            lines = msg_lines
         endif
         add(lines, '')
-    else
-        var merge_msg_path = trim(system('git -C ' .. fnameescape(repo_root) .. ' rev-parse --git-path MERGE_MSG'))
-        if !filereadable(merge_msg_path)
-            merge_msg_path = repo_root .. '/' .. merge_msg_path
+        var hook_lines: list<string> = systemlist(['git', '-C', repo_root, 'rev-parse', '--git-path', 'hooks/prepare-commit-msg'])
+        if v:shell_error == 0 && !empty(hook_lines)
+            hook_path = ResolveGitPath(repo_root, hook_lines[0])
         endif
-        var squash_msg_path = trim(system('git -C ' .. fnameescape(repo_root) .. ' rev-parse --git-path SQUASH_MSG'))
-        if !filereadable(squash_msg_path)
-            squash_msg_path = repo_root .. '/' .. squash_msg_path
+    else
+        var git_paths: list<string> = systemlist([
+            'git', '-C', repo_root, 'rev-parse',
+            '--git-path', 'MERGE_MSG',
+            '--git-path', 'SQUASH_MSG',
+            '--git-path', 'hooks/prepare-commit-msg',
+        ])
+        var merge_msg_path: string = v:shell_error == 0 && len(git_paths) >= 1 ? ResolveGitPath(repo_root, git_paths[0]) : ''
+        var squash_msg_path: string = v:shell_error == 0 && len(git_paths) >= 2 ? ResolveGitPath(repo_root, git_paths[1]) : ''
+        if v:shell_error == 0 && len(git_paths) >= 3
+            hook_path = ResolveGitPath(repo_root, git_paths[2])
         endif
 
-        if filereadable(merge_msg_path)
+        if merge_msg_path != '' && filereadable(merge_msg_path)
             source = 'merge'
             lines = readfile(merge_msg_path)
             add(lines, '')
-        elseif filereadable(squash_msg_path)
+        elseif squash_msg_path != '' && filereadable(squash_msg_path)
             source = 'squash'
             lines = readfile(squash_msg_path)
             add(lines, '')
         else
-            var tmpl_path = ResolveTemplatePath(repo_root, extra_args)
+            var cli_tmpl: string = ExtractTemplatePath(extra_args)
+            var tmpl_path: string = cli_tmpl != ''
+                ? ResolveTemplateFromValue(repo_root, cli_tmpl)
+                : ResolveTemplateFromValue(repo_root, cfg.template)
             if tmpl_path != '' && filereadable(tmpl_path)
                 source = 'template'
                 lines = readfile(tmpl_path)
@@ -137,61 +205,56 @@ export def BuildCommitTemplate(repo_root: string, extra_args: list<string> = [])
         endif
     endif
 
-    # Run prepare-commit-msg hook if available
-    var hook_path = trim(system('git -C ' .. fnameescape(repo_root) .. ' rev-parse --git-path hooks/prepare-commit-msg'))
-    if v:shell_error == 0 && hook_path != ''
-        if !filereadable(hook_path)
-            hook_path = repo_root .. '/' .. hook_path
-        endif
-        if filereadable(hook_path) && getfperm(hook_path) =~# 'x'
-            var tmp_hook_file = tempname()
-            writefile(lines, tmp_hook_file)
-            var hook_cmd = fnameescape(hook_path) .. ' ' .. fnameescape(tmp_hook_file)
-            if source != ''
-                hook_cmd ..= ' ' .. fnameescape(source)
-                if sha != ''
-                    hook_cmd ..= ' ' .. fnameescape(sha)
-                endif
+    if hook_path != '' && filereadable(hook_path) && getfperm(hook_path) =~# 'x'
+        var tmp_hook_file = tempname()
+        writefile(lines, tmp_hook_file)
+        var hook_cmd: list<string> = [hook_path, tmp_hook_file]
+        if source != ''
+            add(hook_cmd, source)
+            if sha != ''
+                add(hook_cmd, sha)
             endif
-            system(hook_cmd)
-            if filereadable(tmp_hook_file)
-                lines = readfile(tmp_hook_file)
-            endif
-            delete(tmp_hook_file)
         endif
+        system(hook_cmd)
+        if filereadable(tmp_hook_file)
+            lines = readfile(tmp_hook_file)
+        endif
+        delete(tmp_hook_file)
     endif
 
     add(lines, printf('%s Please enter the commit message for your changes. Lines starting', c))
     add(lines, printf('%s with ''%s'' will be ignored, and an empty message aborts the commit.', c, c))
     add(lines, c)
 
-    var status_out: string = system('git -C ' .. fnameescape(repo_root) .. ' status')
-    if v:shell_error == 0 && status_out != ''
-        for line in split(status_out, "\n")
+    var status_lines: list<string> = systemlist(['git', '-C', repo_root, 'status'])
+    if v:shell_error == 0 && !empty(status_lines)
+        for line in status_lines
             add(lines, line == '' ? c : c .. ' ' .. line)
         endfor
     endif
 
-    var is_verbose = index(extra_args, '-v') >= 0 || index(extra_args, '--verbose') >= 0
-    if !is_verbose
-        var cfg_verbose = trim(system('git -C ' .. fnameescape(repo_root) .. ' config --bool --get commit.verbose'))
-        if cfg_verbose == 'true'
-            is_verbose = true
-        endif
-    endif
+    var is_verbose: bool = index(extra_args, '-v') >= 0
+        || index(extra_args, '--verbose') >= 0
+        || IsTruthyGitBool(cfg.verbose)
 
     if is_verbose
         add(lines, c .. ' ------------------------ >8 ------------------------')
         add(lines, c .. ' Do not modify or remove the line above.')
         add(lines, c .. ' Everything below it will be ignored.')
-        var diff_cmd = is_amend ? 'git -C ' .. fnameescape(repo_root) .. ' diff HEAD^ HEAD' : 'git -C ' .. fnameescape(repo_root) .. ' diff --cached'
-        var diff_out = system(diff_cmd)
-        if v:shell_error == 0 && diff_out != ''
-            extend(lines, split(diff_out, "\n"))
+        var diff_cmd: list<string> = is_amend
+            ? ['git', '-C', repo_root, 'diff', 'HEAD^', 'HEAD']
+            : ['git', '-C', repo_root, 'diff', '--cached']
+        var diff_lines: list<string> = systemlist(diff_cmd)
+        if v:shell_error == 0 && !empty(diff_lines)
+            extend(lines, diff_lines)
         endif
     endif
 
-    return lines
+    return { lines: lines, comment_char: c }
+enddef
+
+export def BuildCommitTemplate(repo_root: string, extra_args: list<string> = []): list<string>
+    return BuildCommitEditorState(repo_root, extra_args).lines
 enddef
 
 export def Complete(arg_lead: string, cmd_line: string, cursor_pos: number): list<string>

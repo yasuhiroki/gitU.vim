@@ -90,8 +90,9 @@ def OpenCommitTab(repo_root: string, extra_args: list<string>)
     silent! execute 'noautocmd file ' .. fnameescape('[GitU:COMMIT_EDITMSG #' .. session_key .. ']')
     setlocal filetype=gitcommit
 
-    var template: list<string> = parser.BuildCommitTemplate(repo_root, extra_args)
-    var comment_char: string = parser.ResolveCommentChar(repo_root)
+    var editor_state: dict<any> = parser.BuildCommitEditorState(repo_root, extra_args)
+    var template: list<string> = editor_state.lines
+    var comment_char: string = editor_state.comment_char
     setline(1, template)
     setlocal nomodified
     cursor(1, 1)
