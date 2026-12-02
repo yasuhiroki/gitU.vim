@@ -243,6 +243,8 @@ In the [GitU:Log] pane:
     j / k               Navigate commits. Moving the cursor automatically
                         updates the commit detail and diff panes.
     yy                  Copy (yank) commit hash of the line under cursor.
+    dd                  Drop the stash entry on the current line (`git stash drop`)
+                        after confirmation.
     <CR>                Force update details and diff for commit under cursor.
 
 In the [GitU:Commit] pane:

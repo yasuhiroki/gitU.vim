@@ -66,6 +66,7 @@ A Vim plugin for Git operations, written in Vim9 script.
 - `a`: Action prompt for selected commit (`fixup` / `f`, `rebase` / `r` / `ri`)
 - `ri`: Start interactive rebase (`git rebase -i`) targeting the selected commit
 - `yy` (in log pane): Copy commit hash of the current line
+- `dd` (in log pane): Drop the stash entry on the current line (`git stash drop`) after confirmation
 - `go`: Open the commit on GitHub in the web browser
 - `gp`: Open the pull request containing the commit on GitHub in the web browser
 - `<C-j>` / `<C-k>`: Scroll downwards / upwards in the diff pane without moving cursor focus

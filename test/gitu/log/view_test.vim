@@ -253,6 +253,102 @@ def TestLogNotGitRepo()
     endtry
 enddef
 
+def TestDropStash()
+    var temp_dir = printf('/tmp/test_log_drop_stash_%d_%d', getpid(), localtime())
+    mkdir(temp_dir, 'p')
+
+    systemlist(['git', '-C', temp_dir, 'init', '-b', 'main'])
+    systemlist(['git', '-C', temp_dir, 'config', 'user.name', 'Test'])
+    systemlist(['git', '-C', temp_dir, 'config', 'user.email', 'test@example.com'])
+
+    writefile(['base'], temp_dir .. '/file1.txt')
+    systemlist(['git', '-C', temp_dir, 'add', 'file1.txt'])
+    systemlist(['git', '-C', temp_dir, 'commit', '-m', 'commit 1'])
+
+    writefile(['base', 's1'], temp_dir .. '/file1.txt')
+    systemlist(['git', '-C', temp_dir, 'stash', 'push', '-m', 'stash 1'])
+
+    writefile(['base', 's2'], temp_dir .. '/file1.txt')
+    systemlist(['git', '-C', temp_dir, 'stash', 'push', '-m', 'stash 2'])
+
+    try
+        execute 'edit ' .. fnameescape(temp_dir .. '/file1.txt')
+        log.Open()
+
+        var state = log.GetState()
+        assert_false(empty(state))
+
+        var ok = WaitFor((): bool => {
+            var lines = getbufline(state.log_bufnr, 1, '$')
+            return len(filter(copy(lines), (_, l: string): bool => stridx(l, '[stash@{0}]') >= 0)) > 0
+                && len(filter(copy(lines), (_, l: string): bool => stridx(l, '[stash@{1}]') >= 0)) > 0
+                && len(filter(copy(lines), (_, l: string): bool => stridx(l, 'commit 1') >= 0)) > 0
+        }, 3000)
+        assert_true(ok, 'Timed out waiting for stashes and commit 1')
+
+        var confirm_calls: list<dict<string>> = []
+        var ConfirmAllow = (ref: string, prompt: string): bool => {
+            add(confirm_calls, { ref: ref, prompt: prompt })
+            return true
+        }
+        var ConfirmCancel = (ref: string, prompt: string): bool => {
+            add(confirm_calls, { ref: ref, prompt: prompt })
+            return false
+        }
+
+        win_execute(state.log_winid, 'normal! 3G0')
+        log.DropStash(ConfirmAllow)
+        assert_equal(0, len(confirm_calls), 'Should not prompt when cursor is not on a stash line')
+        assert_equal(2, len(systemlist(['git', '-C', temp_dir, 'stash', 'list'])))
+
+        win_execute(state.log_winid, 'normal! 1G0')
+        log.DropStash(ConfirmCancel)
+        assert_equal(1, len(confirm_calls))
+        assert_equal('stash@{0}', confirm_calls[0].ref)
+        assert_match('stash@{0}', confirm_calls[0].prompt)
+        assert_match('stash 2', confirm_calls[0].prompt)
+        assert_equal(2, len(systemlist(['git', '-C', temp_dir, 'stash', 'list'])))
+
+        confirm_calls = []
+        log.DropStash(ConfirmAllow)
+        assert_equal(1, len(confirm_calls))
+        assert_equal('stash@{0}', confirm_calls[0].ref)
+
+        ok = WaitFor((): bool => len(systemlist(['git', '-C', temp_dir, 'stash', 'list'])) == 1, 3000)
+        assert_true(ok, 'Timed out waiting for git stash drop of stash@{0}')
+
+        ok = WaitFor((): bool => {
+            var lines = getbufline(state.log_bufnr, 1, '$')
+            return len(filter(copy(lines), (_, l: string): bool => stridx(l, 'stash 2') >= 0)) == 0
+                && len(filter(copy(lines), (_, l: string): bool => stridx(l, '[stash@{0}]') >= 0 && stridx(l, 'stash 1') >= 0)) > 0
+        }, 3000)
+        assert_true(ok, 'Timed out waiting for log buffer refresh after dropping stash@{0}')
+
+        confirm_calls = []
+        assert_equal(1, line('.', state.log_winid))
+        log.DropStash(ConfirmAllow)
+        assert_equal(1, len(confirm_calls))
+        assert_equal('stash@{0}', confirm_calls[0].ref)
+
+        ok = WaitFor((): bool => empty(systemlist(['git', '-C', temp_dir, 'stash', 'list'])), 3000)
+        assert_true(ok, 'Timed out waiting for git stash drop of remaining stash')
+
+        ok = WaitFor((): bool => {
+            var lines = getbufline(state.log_bufnr, 1, '$')
+            return len(filter(copy(lines), (_, l: string): bool => stridx(l, '[stash@{0}]') >= 0)) == 0
+        }, 3000)
+        assert_true(ok, 'Timed out waiting for stashes to clear from log buffer')
+
+        ok = WaitFor((): bool => len(filter(getbufline(state.commit_bufnr, 1, '$'), (_, l: string): bool => stridx(l, 'commit 1') >= 0)) > 0, 3000)
+        assert_true(ok, 'Timed out waiting for commit detail to refresh to commit 1')
+
+        log.Close()
+    finally
+        silent! bdelete!
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     TestCommitPanelHeight()
     TestYankCommitHash()
@@ -261,6 +357,7 @@ def RunAll()
     TestRebaseInteractiveNoCommit()
     TestMoveDiffView()
     TestLogNotGitRepo()
+    TestDropStash()
 
     var errors = v:errors
     if len(errors) > 0

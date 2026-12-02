@@ -631,6 +631,62 @@ export def YankCommitHash(line_str: string = ''): string
     return hash
 enddef
 
+def OnDropStashExit(key: string, stash_ref: string, res: dict<any>)
+    if res.status != 0
+        var err_lines = empty(res.stderr) ? res.stdout : res.stderr
+        notify.ErrorLines(printf('Failed to drop %s (exit %d):', stash_ref, res.status), err_lines)
+        return
+    endif
+
+    notify.Info('Dropped ' .. stash_ref)
+    if has_key(views, key)
+        var state = views[key]
+        if state.current_item == stash_ref || get(state.current_special, 'type', '') == 'stash'
+            state.current_item = ''
+            state.current_special = {}
+            state.current_hash = ''
+            state.current_file = ''
+        endif
+    endif
+    view.RefreshAll()
+enddef
+
+export def DropStash(Confirmer: any = null)
+    var view_id: number = view.GetCurrentId()
+    var key: string = view.GetKey(view_id)
+    if !has_key(views, key)
+        return
+    endif
+    var state = views[key]
+
+    var cur_line: string = getline('.')
+    var special = parser.ExtractSpecialRef(cur_line)
+    var stash_ref: string = (!empty(special) && get(special, 'type', '') == 'stash') ? get(special, 'ref', '') : ''
+    if stash_ref == ''
+        notify.Warn('No stash on current line')
+        return
+    endif
+
+    var summary: string = substitute(cur_line, '^\s*\*\s*', '', '')
+    var prompt: string = printf('Drop %s?', summary != '' ? summary : stash_ref)
+
+    var confirmed: bool = false
+    if type(Confirmer) == v:t_func
+        confirmed = !!call(Confirmer, [stash_ref, prompt])
+    else
+        confirmed = confirm(prompt, "&Yes\n&No", 2, 'Question') == 1
+    endif
+    if !confirmed
+        return
+    endif
+
+    git.Run(['stash', 'drop', stash_ref], {
+        cwd: state.cwd,
+        task_key: 'gitu_log_stash_drop_' .. key,
+        on_exit: (res: dict<any>) => OnDropStashExit(key, stash_ref, res),
+    })
+enddef
+
 def ResolveSelectedCommit(): dict<any>
     var view_id: number = view.GetCurrentId()
     var key: string = view.GetKey(view_id)
@@ -732,6 +788,7 @@ export def OnBufWipeout()
         git.StopByKey('gitu_log_' .. key)
         git.StopByKey('gitu_log_status_' .. key)
         git.StopByKey('gitu_log_stash_' .. key)
+        git.StopByKey('gitu_log_stash_drop_' .. key)
         git.StopByKey('gitu_commit_' .. key)
         git.StopByKey('gitu_diff_' .. key)
         remove(views, key)

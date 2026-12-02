@@ -16,6 +16,11 @@ def TestLogKeymaps()
     assert_match('log\.YankCommitHash()', map_yy.rhs)
     assert_equal(1, map_yy.buffer)
 
+    var map_dd = maparg('dd', 'n', false, true)
+    assert_false(empty(map_dd))
+    assert_match('log\.DropStash()', map_dd.rhs)
+    assert_equal(1, map_dd.buffer)
+
     var map_go = maparg('go', 'n', false, true)
     assert_false(empty(map_go))
     assert_match('log\.OpenCommitWeb()', map_go.rhs)
