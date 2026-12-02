@@ -19,6 +19,7 @@ setlocal nobuflisted
 nnoremap <buffer> <silent> q <ScriptCmd>log.Close()<CR>
 nnoremap <buffer> <silent> u <ScriptCmd>log.Refresh()<CR>
 nnoremap <buffer> <silent> a <ScriptCmd>log.PromptAction()<CR>
+nnoremap <buffer> <silent> fi <ScriptCmd>log.Fixup()<CR>
 nnoremap <buffer> <silent> ri <ScriptCmd>log.RebaseInteractive()<CR>
 nnoremap <buffer> <silent> <expr> <C-j> v:count1 .. "\<C-e>"
 nnoremap <buffer> <silent> <expr> <C-k> v:count1 .. "\<C-y>"

@@ -182,6 +182,7 @@ def InitBuiltins()
         name: 'fixup',
         description: 'Create fixup commit for selected commit with staged changes',
         key: 'f',
+        alias: 'fi',
         execute: (context: dict<any>) => ExecuteFixup(context),
     })
     Register('rebase', {

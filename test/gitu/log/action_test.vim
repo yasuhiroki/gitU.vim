@@ -21,6 +21,7 @@ def TestRegistryAndResolve()
     var fixup_def = action.Get('fixup')
     assert_equal('fixup', fixup_def.name)
     assert_equal('f', fixup_def.key)
+    assert_equal('fi', fixup_def.alias)
 
     var rebase_def = action.Get('rebase')
     assert_equal('rebase', rebase_def.name)

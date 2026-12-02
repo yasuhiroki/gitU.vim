@@ -1,5 +1,6 @@
 vim9script
 
+import autoload 'gitu/log/action.vim' as action
 import autoload 'gitu/log/view.vim' as log
 
 def TestCommitPanelHeight()
@@ -349,6 +350,63 @@ def TestDropStash()
     endtry
 enddef
 
+def TestFixup()
+    var temp_dir = printf('/tmp/test_log_fixup_%d_%d', getpid(), localtime())
+    mkdir(temp_dir, 'p')
+
+    systemlist(['git', '-C', temp_dir, 'init', '-b', 'main'])
+    systemlist(['git', '-C', temp_dir, 'config', 'user.name', 'Test'])
+    systemlist(['git', '-C', temp_dir, 'config', 'user.email', 'test@example.com'])
+
+    writefile(['first'], temp_dir .. '/file1.txt')
+    systemlist(['git', '-C', temp_dir, 'add', 'file1.txt'])
+    systemlist(['git', '-C', temp_dir, 'commit', '-m', 'feat: initial commit'])
+
+    writefile(['first', 'staged fix'], temp_dir .. '/file1.txt')
+    systemlist(['git', '-C', temp_dir, 'add', 'file1.txt'])
+
+    try
+        execute 'edit ' .. fnameescape(temp_dir .. '/file1.txt')
+        log.Open()
+
+        var state = log.GetState()
+        assert_false(empty(state))
+
+        var ok = WaitFor((): bool => {
+            var lines = getbufline(state.log_bufnr, 1, '$')
+            return len(filter(copy(lines), (_, l: string): bool => stridx(l, '[Staged changes]') >= 0)) > 0
+                && len(filter(copy(lines), (_, l: string): bool => stridx(l, 'feat: initial commit') >= 0)) > 0
+        }, 3000)
+        assert_true(ok, 'Timed out waiting for staged entry and initial commit')
+
+        win_execute(state.log_winid, 'normal! 1G0')
+        action.ClearLastActionResult()
+        log.Fixup()
+        assert_true(empty(action.last_action_result), 'Should not run fixup when cursor is not on a commit line')
+
+        win_execute(state.log_winid, 'normal! 2G0')
+        action.ClearLastActionResult()
+        log.Fixup()
+
+        ok = WaitFor((): bool => !empty(action.last_action_result), 3000)
+        assert_true(ok, 'Timed out waiting for fixup result')
+        assert_equal(0, action.last_action_result.status)
+        assert_equal('fixup', action.last_action_result.action)
+
+        var subject = trim(join(systemlist(['git', '-C', temp_dir, 'log', '-n', '1', '--pretty=format:%s']), ''))
+        assert_equal('fixup! feat: initial commit', subject)
+
+        ok = WaitFor((): bool => len(filter(getbufline(state.log_bufnr, 1, '$'), (_, l: string): bool => stridx(l, 'fixup! feat: initial commit') >= 0)) > 0, 3000)
+        assert_true(ok, 'Timed out waiting for log refresh with fixup commit')
+
+        log.Close()
+    finally
+        action.ClearLastActionResult()
+        silent! bdelete!
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     TestCommitPanelHeight()
     TestYankCommitHash()
@@ -358,6 +416,7 @@ def RunAll()
     TestMoveDiffView()
     TestLogNotGitRepo()
     TestDropStash()
+    TestFixup()
 
     var errors = v:errors
     if len(errors) > 0

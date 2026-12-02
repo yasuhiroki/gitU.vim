@@ -63,7 +63,8 @@ A Vim plugin for Git operations, written in Vim9 script.
 #### Within `:GitULog` panes:
 - `q`: Close the GitU view and cancel background jobs
 - `u`: Update / refresh the view
-- `a`: Action prompt for selected commit (`fixup` / `f`, `rebase` / `r` / `ri`)
+- `a`: Action prompt for selected commit (`fixup` / `f` / `fi`, `rebase` / `r` / `ri`)
+- `fi`: Create a fixup commit (`git commit --fixup=<hash>`) targeting the selected commit using staged changes
 - `ri`: Start interactive rebase (`git rebase -i`) targeting the selected commit
 - `yy` (in log pane): Copy commit hash of the current line
 - `dd` (in log pane): Drop the stash entry on the current line (`git stash drop`) after confirmation

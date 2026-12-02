@@ -699,6 +699,18 @@ def ResolveSelectedCommit(): dict<any>
     return { hash: hash, cwd: cwd, view_id: view_id }
 enddef
 
+export def Fixup()
+    var sel = ResolveSelectedCommit()
+    if !has_key(views, view.GetKey(sel.view_id))
+        return
+    endif
+    if sel.hash == ''
+        notify.Warn('No commit selected for fixup')
+        return
+    endif
+    action.Execute('fixup', sel)
+enddef
+
 export def RebaseInteractive()
     var sel = ResolveSelectedCommit()
     if !has_key(views, view.GetKey(sel.view_id))

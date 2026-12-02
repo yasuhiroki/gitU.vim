@@ -227,8 +227,10 @@ Key Mappings in :GitULog:
     q                   Close the GitU view and cancel background jobs.
     u                   Update / refresh the current view.
     a                   Open the action prompt for the selected commit.
-                        Enter an action name (e.g. `fixup` / `f`, `rebase` / `r`
-                        or `ri`) to execute it on the commit.
+                        Enter an action name (e.g. `fixup` / `f` / `fi`,
+                        `rebase` / `r` or `ri`) to execute it on the commit.
+    fi                  Create a fixup commit (`git commit --fixup=<hash>`)
+                        targeting the selected commit using staged changes.
     ri                  Start interactive rebase (`git rebase -i`) targeting the
                         selected commit (onto its parent, or `--root` if root).
                         Opens an interactive terminal buffer using Vim.
