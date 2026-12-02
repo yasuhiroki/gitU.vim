@@ -39,7 +39,6 @@ nnoremap <buffer> <silent> <S-Tab> <ScriptCmd>status.CycleFocus(-1)<CR>
 
 augroup GitUStatusBuffer
     autocmd! * <buffer>
-    autocmd CursorMoved <buffer> status.OnStatusCursorMoved()
     autocmd BufHidden <buffer> status.OnBufHidden(str2nr(expand('<abuf>')))
     autocmd BufEnter <buffer> status.OnBufEnter(str2nr(expand('<abuf>')))
     autocmd BufWipeout <buffer> status.OnBufWipeout(str2nr(expand('<abuf>')))

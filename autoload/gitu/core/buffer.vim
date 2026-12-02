@@ -52,3 +52,23 @@ export def CloseTabOrReset()
         enew
     endif
 enddef
+
+export def ScrollWindowLines(winid: number, direction: number, count: number = 1)
+    if winid <= 0 || win_id2win(winid) <= 0
+        return
+    endif
+    # Drain queued typeahead before feedkeys(..., 'xt') so trailing keys are not
+    # consumed inside the target window instead of the caller's window.
+    var pending: string = ''
+    var drained: number = 0
+    while drained < 1024 && getchar(1) != 0
+        pending ..= getcharstr(0)
+        drained += 1
+    endwhile
+    var scroll_char: string = direction > 0 ? "\<C-e>" : "\<C-y>"
+    var feed_cmd: string = printf('call feedkeys("%d%s", "xt")', count, scroll_char)
+    win_execute(winid, feed_cmd)
+    if pending != ''
+        feedkeys(pending, 'i')
+    endif
+enddef

@@ -111,12 +111,35 @@ def TestParseNumstat()
     assert_equal({ added: 3, deleted: 4, total: 7, is_binary: false }, stats['new_name.txt'])
 enddef
 
+def TestUnquoteAndQuotedPaths()
+    assert_equal('plain.txt', parser.UnquoteGitPath('plain.txt'))
+    assert_equal('new space.txt', parser.UnquoteGitPath('"new space.txt"'))
+    assert_equal('新規.txt', parser.UnquoteGitPath('"\346\226\260\350\246\217.txt"'))
+    assert_equal('dir/quote "and" \\slash.txt', parser.UnquoteGitPath('"dir/quote \"and\" \\\\slash.txt"'))
+
+    var porcelain = parser.ParsePorcelain([
+        '## main',
+        'R  "old space.txt" -> "new space.txt"',
+        '?? "\346\226\260\350\246\217.txt"',
+    ])
+    assert_equal({ status: 'R', file: 'new space.txt', raw_file: 'old space.txt -> new space.txt' }, porcelain.staged[0])
+    assert_equal({ status: '?', file: '新規.txt' }, porcelain.untracked[0])
+
+    var stats = parser.ParseNumstat([
+        "4\t1\t\"new space.txt\"",
+        "2\t0\t\"\\346\\226\\260\\350\\246\\217.txt\"",
+    ])
+    assert_equal({ added: 4, deleted: 1, total: 5, is_binary: false }, stats['new space.txt'])
+    assert_equal({ added: 2, deleted: 0, total: 2, is_binary: false }, stats['新規.txt'])
+enddef
+
 def RunAll()
     TestParsePorcelain()
     TestRenderStatus()
     TestBuildDiffArgs()
     TestGetSelectedFiles()
     TestParseNumstat()
+    TestUnquoteAndQuotedPaths()
 
     var errors = v:errors
     if len(errors) > 0

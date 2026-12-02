@@ -168,11 +168,9 @@ Key Mappings in status buffer:
 
 When :GitUStatus is initially opened, the side-by-side diff is hidden.
 Pressing `dd` opens the side-by-side (vimdiff) diff at the bottom, split into
-left (old) and right (new) panes with Vim diff mode (`diffthis`). While the
-diff is open, moving the cursor between files automatically updates the diff.
-Files with large diffs (pre-detected via `git diff --numstat` and file size)
-are delayed by `g:gitu_large_diff_delay` (default: 3000ms) after the cursor
-lands on them to keep cursor movement smooth.
+left (old) and right (new) panes with Vim diff mode (`diffthis`). Pressing `dd`
+on another file switches the diff panes to that file, and pressing `dd` again
+on the same file (or a non-file line) closes the diff panes.
 
     +-----------------------------------------------------------+
     | [GitU:Status] (height: g:gitu_status_height, default: 15) |
@@ -302,26 +300,6 @@ g:gitu_status_height                                    *g:gitu_status_height*
     patch panels.
     Set to 0 or negative to disable resizing and preserve equal splits.
     Default: 15
-
-g:gitu_diff_delay                                          *g:gitu_diff_delay*
-    Debounce delay (in milliseconds) before updating the side-by-side diff
-    when moving the cursor over normal files in :GitUStatus.
-    Default: 50
-
-g:gitu_large_diff_delay                              *g:gitu_large_diff_delay*
-    Delay (in milliseconds) before rendering the side-by-side diff when moving
-    the cursor onto a file with a large diff in :GitUStatus.
-    Default: 3000
-
-g:gitu_large_diff_lines                              *g:gitu_large_diff_lines*
-    Line-change threshold (`added + deleted` lines from `git diff --numstat`)
-    at or above which a file is considered to have a large diff.
-    Default: 500
-
-g:gitu_large_diff_bytes                              *g:gitu_large_diff_bytes*
-    File size threshold (in bytes) at or above which a file in the working tree
-    is considered to have a large diff.
-    Default: 102400 (100 KB)
 
 g:gitu_blame_detail_height                        *g:gitu_blame_detail_height*
     Height (in rows) of the top commit detail and diff pane in the :GitUBlame

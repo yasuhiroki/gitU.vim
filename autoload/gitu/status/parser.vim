@@ -1,5 +1,55 @@
 vim9script
 
+export def UnquoteGitPath(raw: string): string
+    if len(raw) < 2 || raw[0] != '"' || raw[-1] != '"'
+        return raw
+    endif
+    var inner: string = raw[1 : -2]
+    if stridx(inner, '\') < 0
+        return inner
+    endif
+
+    var bytes: blob = 0z
+    var i: number = 0
+    var n: number = len(inner)
+    while i < n
+        var bs: number = stridx(inner, '\', i)
+        if bs < 0
+            bytes += str2blob([inner[i :]])
+            break
+        endif
+        if bs > i
+            bytes += str2blob([inner[i : bs - 1]])
+        endif
+        if bs + 1 >= n
+            add(bytes, char2nr('\'))
+            break
+        endif
+        if bs + 3 < n && inner[bs + 1 : bs + 3] =~# '^[0-7]\{3\}$'
+            add(bytes, str2nr(inner[bs + 1 : bs + 3], 8))
+            i = bs + 4
+        else
+            var esc: string = inner[bs + 1]
+            if esc == 't'
+                add(bytes, 9)
+            elseif esc == 'n'
+                add(bytes, 10)
+            elseif esc == 'r'
+                add(bytes, 13)
+            elseif esc == '"'
+                add(bytes, 34)
+            elseif esc == '\'
+                add(bytes, 92)
+            else
+                bytes += str2blob([inner[bs : bs + 1]])
+            endif
+            i = bs + 2
+        endif
+    endwhile
+
+    return join(blob2str(bytes), "\n")
+enddef
+
 export def ParsePorcelain(lines: list<string>): dict<any>
     var result: dict<any> = {
         branch: '',
@@ -23,23 +73,27 @@ export def ParsePorcelain(lines: list<string>): dict<any>
         var filepath: string = line[3 :]
 
         if index_status == '?' && worktree_status == '?'
-            add(result.untracked, { status: '?', file: filepath })
+            add(result.untracked, { status: '?', file: UnquoteGitPath(filepath) })
             continue
         endif
 
         if index_status != ' ' && index_status != '?'
-            var staged_file: string = filepath
+            var staged_file: string = UnquoteGitPath(filepath)
+            var raw_display: string = staged_file
             if (index_status == 'R' || index_status == 'C') && filepath =~ ' -> '
-                var parts: list<string> = split(filepath, ' -> ')
-                if len(parts) >= 2
-                    staged_file = parts[1]
+                var sep_idx: number = stridx(filepath, ' -> ')
+                if sep_idx >= 0
+                    var old_path: string = UnquoteGitPath(filepath[0 : sep_idx - 1])
+                    var new_path: string = UnquoteGitPath(filepath[sep_idx + 4 :])
+                    staged_file = new_path
+                    raw_display = old_path .. ' -> ' .. new_path
                 endif
             endif
-            add(result.staged, { status: index_status, file: staged_file, raw_file: filepath })
+            add(result.staged, { status: index_status, file: staged_file, raw_file: raw_display })
         endif
 
         if worktree_status != ' ' && worktree_status != '?'
-            add(result.unstaged, { status: worktree_status, file: filepath })
+            add(result.unstaged, { status: worktree_status, file: UnquoteGitPath(filepath) })
         endif
     endfor
 
@@ -150,15 +204,15 @@ export def ParseNumstat(lines: list<string>): dict<dict<any>>
         var added = is_binary ? 0 : str2nr(parts[0])
         var deleted = is_binary ? 0 : str2nr(parts[1])
         var raw_path = parts[2]
-        var file_path = raw_path
-        if raw_path =~ ' => '
-            var rename_matches = matchlist(raw_path, '\v^(.*)\{[^{}]* \=\> ([^{}]*)\}(.*)$')
+        var file_path = UnquoteGitPath(raw_path)
+        if file_path =~ ' => '
+            var rename_matches = matchlist(file_path, '\v^(.*)\{[^{}]* \=\> ([^{}]*)\}(.*)$')
             if len(rename_matches) >= 4
-                file_path = rename_matches[1] .. rename_matches[2] .. rename_matches[3]
+                file_path = UnquoteGitPath(rename_matches[1] .. rename_matches[2] .. rename_matches[3])
             else
-                var arrow_parts = split(raw_path, ' => ')
+                var arrow_parts = split(file_path, ' => ')
                 if len(arrow_parts) >= 2
-                    file_path = arrow_parts[-1]
+                    file_path = UnquoteGitPath(arrow_parts[-1])
                 endif
             endif
         endif

@@ -90,9 +90,7 @@ export def MoveView(direction: number, count: number = 1)
     if !IsActive()
         return
     endif
-    var scroll_char = direction > 0 ? "\<C-e>" : "\<C-y>"
-    var feed_cmd = printf('call feedkeys("%d%s", "xt")', count, scroll_char)
-    win_execute(current_session.stage_winid, feed_cmd)
+    buffer.ScrollWindowLines(current_session.stage_winid, direction, count)
     redraw
 enddef
 

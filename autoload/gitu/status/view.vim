@@ -10,6 +10,8 @@ import autoload 'gitu/status/patch.vim'
 var next_view_id: number = 0
 var views: dict<dict<any>> = {}
 
+const UNTRACKED_STAT_MAX_BYTES: number = 102400
+
 def ResolveViewId(abuf: number = -1): number
     if abuf > 0 && bufexists(abuf)
         var buf_vid = getbufvar(abuf, 'gitu_view_id', -1)
@@ -18,13 +20,6 @@ def ResolveViewId(abuf: number = -1): number
         endif
     endif
     return view.GetCurrentId()
-enddef
-
-def StopCursorTimer(state: dict<any>)
-    if get(state, 'cursor_timer', -1) > 0
-        timer_stop(state.cursor_timer)
-        state.cursor_timer = -1
-    endif
 enddef
 
 def StopStatusJobs(key: string)
@@ -62,34 +57,42 @@ def IsStatusActive(state: dict<any>): bool
     return false
 enddef
 
-def LargeDiffLinesThreshold(): number
-    return get(g:, 'gitu_large_diff_lines', 500)
-enddef
-
-def LargeDiffBytesThreshold(): number
-    return get(g:, 'gitu_large_diff_bytes', 102400)
-enddef
-
-def LargeDiffDelayMs(): number
-    return get(g:, 'gitu_large_diff_delay', 3000)
-enddef
-
-def NormalDiffDelayMs(): number
-    return get(g:, 'gitu_diff_delay', 50)
-enddef
-
 def FindFirstFileLnum(line_map: dict<dict<any>>): number
     var lnums = sort(map(keys(line_map), (_, k: string): number => str2nr(k)))
     return empty(lnums) ? -1 : lnums[0]
 enddef
 
 def GetBlobLines(cwd: string, rev_path: string): list<string>
-    var out = system('git -C ' .. fnameescape(cwd) .. ' show ' .. fnameescape(rev_path))
-    if v:shell_error != 0
+    var lines: list<string> = systemlist(['git', '-C', cwd, 'show', rev_path])
+    if v:shell_error != 0 || empty(lines)
         return ['']
     endif
-    var lines = split(out, "\n")
+    return lines
+enddef
+
+def ReadWorktreeLines(full_path: string): list<string>
+    if !filereadable(full_path)
+        return ['']
+    endif
+    var lines: list<string> = readfile(full_path)
     return empty(lines) ? [''] : lines
+enddef
+
+def DetectSyntaxForFile(rel_file: string): string
+    if rel_file == ''
+        return ''
+    endif
+    var saved_ei: string = &eventignore
+    var detected_ft: string = ''
+    try
+        set eventignore=FileType,Syntax
+        silent! execute 'doautocmd filetypedetect BufRead ' .. fnameescape(rel_file)
+        detected_ft = &filetype
+        setlocal filetype=gitu-diff
+    finally
+        &eventignore = saved_ei
+    endtry
+    return detected_ft != 'gitu-diff' ? detected_ft : ''
 enddef
 
 export def IsStatusDiffBuffer(bufnr: number): bool
@@ -130,35 +133,41 @@ export def CleanDiffJumpList(winid: number = 0)
     endfor
 enddef
 
-def SetupDiffPaneBuffer(winid: number, view_id: number, name: string, lines: list<string>): number
+def SetupDiffPaneBuffer(winid: number, view_id: number, name: string, rel_file: string, lines: list<string>): number
     var cur_win = win_getid()
+    var bufnr = -1
     noautocmd win_gotoid(winid)
-    diffoff
+    try
+        diffoff
 
-    var existing = bufnr('^' .. escape(name, '[]\.*^$~') .. '$')
-    if existing > 0 && existing != bufnr('%') && bufexists(existing) && empty(win_findbuf(existing))
-        silent! execute 'bwipeout! ' .. existing
-    endif
+        var existing = bufnr('^' .. escape(name, '[]\.*^$~') .. '$')
+        if existing > 0 && existing != bufnr('%') && bufexists(existing) && empty(win_findbuf(existing))
+            silent! execute 'bwipeout! ' .. existing
+        endif
 
-    if bufname('%') != ''
-        keepjumps keepalt noautocmd enew!
-    endif
+        if bufname('%') != ''
+            keepjumps keepalt noautocmd enew!
+        endif
 
-    var bufnr = buffer.InitCurrentScratch('gitu-diff', name, 'wipe')
-    b:gitu_view_id = view_id
-    nnoremap <buffer> <silent> q <ScriptCmd>status.CloseDiff()<CR>
-    nnoremap <buffer> <silent> <expr> <C-j> v:count1 .. "\<C-e>"
-    nnoremap <buffer> <silent> <expr> <C-k> v:count1 .. "\<C-y>"
-    nnoremap <buffer> <silent> <Tab> <ScriptCmd>status.CycleFocus(1)<CR>
-    nnoremap <buffer> <silent> <S-Tab> <ScriptCmd>status.CycleFocus(-1)<CR>
+        bufnr = buffer.InitCurrentScratch('gitu-diff', name, 'wipe')
+        b:gitu_view_id = view_id
+        nnoremap <buffer> <silent> q <ScriptCmd>status.CloseDiff()<CR>
+        nnoremap <buffer> <silent> <expr> <C-j> v:count1 .. "\<C-e>"
+        nnoremap <buffer> <silent> <expr> <C-k> v:count1 .. "\<C-y>"
+        nnoremap <buffer> <silent> <Tab> <ScriptCmd>status.CycleFocus(1)<CR>
+        nnoremap <buffer> <silent> <S-Tab> <ScriptCmd>status.CycleFocus(-1)<CR>
 
-    buffer.SetLines(bufnr, lines)
-    filetype detect
-    clearjumps
-
-    if cur_win > 0 && win_id2win(cur_win) > 0
-        noautocmd win_gotoid(cur_win)
-    endif
+        buffer.SetLines(bufnr, lines)
+        var detected_syntax: string = DetectSyntaxForFile(rel_file)
+        if detected_syntax != ''
+            silent! &l:syntax = detected_syntax
+        endif
+        clearjumps
+    finally
+        if cur_win > 0 && win_id2win(cur_win) > 0
+            noautocmd win_gotoid(cur_win)
+        endif
+    endtry
     return bufnr
 enddef
 
@@ -173,9 +182,6 @@ def ApplyDiffStatToState(
     loaded: bool = true
 )
     var total_lines = added + deleted
-    var is_large = is_binary
-        || total_lines >= LargeDiffLinesThreshold()
-        || file_bytes >= LargeDiffBytesThreshold()
 
     var stat_key = section .. ':' .. file
     state.diff_stats[stat_key] = {
@@ -184,7 +190,6 @@ def ApplyDiffStatToState(
         total: total_lines,
         is_binary: is_binary,
         bytes: file_bytes,
-        is_large: is_large,
         loaded: loaded,
     }
 
@@ -195,7 +200,6 @@ def ApplyDiffStatToState(
             entry.diff_lines = total_lines
             entry.bytes = file_bytes
             entry.is_binary = is_binary
-            entry.is_large = is_large
         endif
     endfor
 enddef
@@ -214,7 +218,6 @@ def RefreshStatusLinesWithStats(state: dict<any>)
             entry.diff_lines = get(st, 'total', 0)
             entry.bytes = get(st, 'bytes', 0)
             entry.is_binary = get(st, 'is_binary', false)
-            entry.is_large = get(st, 'is_large', false)
         endif
     endfor
     state.line_map = rendered.line_map
@@ -254,16 +257,14 @@ def PrefetchDiffStats(view_id: number)
 
         if sec == 'untracked'
             deleted = 0
-            if fsize >= 0 && fsize < LargeDiffBytesThreshold() && filereadable(full_path)
-                var raw_lines = readfile(full_path)
+            if fsize == 0
                 is_binary = false
-                for sample_line in raw_lines[0 : 31]
-                    if stridx(sample_line, "\x00") >= 0
-                        is_binary = true
-                        break
-                    endif
-                endfor
-                added = is_binary ? 0 : len(raw_lines)
+                added = 0
+                loaded = true
+            elseif fsize > 0 && fsize < UNTRACKED_STAT_MAX_BYTES && filereadable(full_path)
+                var sample_blob: blob = readblob(full_path, 0, 8192)
+                is_binary = index(sample_blob, 0) >= 0
+                added = is_binary ? 0 : len(readfile(full_path))
                 loaded = true
             else
                 loaded = false
@@ -289,7 +290,7 @@ def PrefetchDiffStats(view_id: number)
     endif
 
     if has_staged
-        git.Run(['diff', '--cached', '--numstat'], {
+        git.Run(['-c', 'core.quotepath=false', 'diff', '--cached', '--numstat'], {
             cwd: state.cwd,
             task_key: 'gitu_status_stat_staged_' .. key,
             on_exit: (res: dict<any>) => {
@@ -329,7 +330,7 @@ def PrefetchDiffStats(view_id: number)
     endif
 
     if has_unstaged
-        git.Run(['diff', '--numstat'], {
+        git.Run(['-c', 'core.quotepath=false', 'diff', '--numstat'], {
             cwd: state.cwd,
             task_key: 'gitu_status_stat_unstaged_' .. key,
             on_exit: (res: dict<any>) => {
@@ -369,15 +370,6 @@ def PrefetchDiffStats(view_id: number)
     endif
 enddef
 
-export def IsLargeDiffEntry(state: dict<any>, entry: dict<any>): bool
-    if get(entry, 'is_large', false)
-        return true
-    endif
-    var stat_key = get(entry, 'section', '') .. ':' .. get(entry, 'file', '')
-    var stat = get(get(state, 'diff_stats', {}), stat_key, {})
-    return get(stat, 'is_large', false)
-enddef
-
 def CloseDiffWindows(state: dict<any>)
     var left_winid = get(state, 'diff_left_winid', -1)
     var right_winid = get(state, 'diff_right_winid', -1)
@@ -414,7 +406,7 @@ def LoadStatus(view_id: number)
     endif
     var state = views[key]
 
-    git.Run(['status', '--porcelain=v1', '-u', '--branch'], {
+    git.Run(['-c', 'core.quotepath=false', 'status', '--porcelain=v1', '-u', '--branch'], {
         cwd: state.cwd,
         task_key: 'gitu_status_' .. key,
         on_exit: (res: dict<any>) => {
@@ -450,9 +442,17 @@ def LoadStatus(view_id: number)
                 win_execute(cur_state.winid, 'keepjumps normal! ' .. string(target_lnum) .. 'G0')
             endif
 
-            if cur_state.diff_enabled && IsStatusActive(cur_state)
-                if first_file_lnum > 0
-                    OpenDiff(target_lnum, view_id)
+            if cur_state.diff_enabled && IsDiffOpen(cur_state)
+                var matched_lnum: number = -1
+                for [l_str, ent] in items(rendered.line_map)
+                    if get(ent, 'file', '') == cur_state.current_diff_file
+                        && get(ent, 'section', '') == cur_state.current_diff_section
+                        matched_lnum = str2nr(l_str)
+                        break
+                    endif
+                endfor
+                if matched_lnum > 0
+                    OpenDiff(matched_lnum, view_id)
                 else
                     CloseDiff(key)
                 endif
@@ -497,7 +497,6 @@ export def Open()
         diff_bufnr: -1,
         current_diff_file: '',
         current_diff_section: '',
-        cursor_timer: -1,
         is_hidden: false,
     }
 
@@ -619,7 +618,6 @@ export def CloseDiff(key: string = '')
     endif
     var state = views[lookup_key]
     state.diff_enabled = false
-    StopCursorTimer(state)
     CloseDiffWindows(state)
 enddef
 
@@ -644,57 +642,38 @@ export def OpenPatchEdit()
     })
 enddef
 
-def ShowPendingLargeDiff(state: dict<any>, entry: dict<any>, delay_ms: number)
-    if !IsDiffOpen(state)
-        return
+def DiffPaneNames(entry: dict<any>): dict<string>
+    if entry.section == 'staged'
+        return {
+            left: printf('[GitU:HEAD] %s', entry.file),
+            right: printf('[GitU:STAGE] %s', entry.file),
+        }
+    elseif entry.section == 'unstaged'
+        return {
+            left: printf('[GitU:STAGE] %s', entry.file),
+            right: printf('[GitU:WORKTREE] %s', entry.file),
+        }
     endif
-    var left_winid = state.diff_left_winid
-    var right_winid = state.diff_right_winid
-    var left_bufnr = state.diff_left_bufnr
-    var right_bufnr = state.diff_right_bufnr
-
-    win_execute(left_winid, 'diffoff')
-    win_execute(right_winid, 'diffoff')
-
-    var msg = [
-        printf('Large diff detected: %s', entry.file),
-        printf('Rendering diff in %.1fs...', delay_ms / 1000.0),
-    ]
-    buffer.SetLines(left_bufnr, msg)
-    buffer.SetLines(right_bufnr, msg)
-
-    state.current_diff_file = ''
-    state.current_diff_section = ''
+    return {
+        left: printf('[GitU:BASE] %s', entry.file),
+        right: printf('[GitU:WORKTREE] %s', entry.file),
+    }
 enddef
 
-export def OpenDiff(target_lnum: number = -1, explicit_view_id: number = -1)
-    var view_id: number = explicit_view_id > 0 ? explicit_view_id : view.GetCurrentId()
-    var key: string = view.GetKey(view_id)
-    if !has_key(views, key)
-        return
-    endif
-    var state = views[key]
-    StopCursorTimer(state)
-
-    if !IsStatusActive(state)
-        return
-    endif
-
-    var lnum = target_lnum > 0 ? target_lnum : getcurpos(state.winid)[1]
-    var entry: dict<any> = get(state.line_map, string(lnum), {})
-    if empty(entry) || get(entry, 'file', '') == ''
-        return
-    endif
-
-    state.diff_enabled = true
-    patch.Close3Way()
-
+def ApplyDiffContent(
+    state: dict<any>,
+    view_id: number,
+    entry: dict<any>,
+    left_name: string,
+    left_lines: list<string>,
+    right_name: string,
+    right_lines: list<string>
+)
+    var orig_winid: number = win_getid()
     var status_height: number = get(g:, 'gitu_status_height', 15)
 
     var left_winid: number = get(state, 'diff_left_winid', -1)
     var right_winid: number = get(state, 'diff_right_winid', -1)
-    var left_bufnr: number = get(state, 'diff_left_bufnr', -1)
-    var right_bufnr: number = get(state, 'diff_right_bufnr', -1)
 
     if !IsDiffOpen(state)
         CloseDiffWindows(state)
@@ -710,41 +689,8 @@ export def OpenDiff(target_lnum: number = -1, explicit_view_id: number = -1)
         state.diff_winid = left_winid
     endif
 
-    var left_lines: list<string> = []
-    var right_lines: list<string> = []
-    var left_name: string = ''
-    var right_name: string = ''
-
-    if entry.section == 'staged'
-        left_lines = GetBlobLines(state.cwd, 'HEAD:' .. entry.file)
-        right_lines = GetBlobLines(state.cwd, ':' .. entry.file)
-        left_name = printf('[GitU:HEAD] %s', entry.file)
-        right_name = printf('[GitU:STAGE] %s', entry.file)
-    elseif entry.section == 'unstaged'
-        left_lines = GetBlobLines(state.cwd, ':' .. entry.file)
-        if left_lines == ['']
-            left_lines = GetBlobLines(state.cwd, 'HEAD:' .. entry.file)
-        endif
-        var full_path = state.cwd .. '/' .. entry.file
-        right_lines = filereadable(full_path) ? readfile(full_path) : ['']
-        if empty(right_lines)
-            right_lines = ['']
-        endif
-        left_name = printf('[GitU:STAGE] %s', entry.file)
-        right_name = printf('[GitU:WORKTREE] %s', entry.file)
-    else # untracked
-        left_lines = ['']
-        var full_path = state.cwd .. '/' .. entry.file
-        right_lines = filereadable(full_path) ? readfile(full_path) : ['']
-        if empty(right_lines)
-            right_lines = ['']
-        endif
-        left_name = printf('[GitU:BASE] %s', entry.file)
-        right_name = printf('[GitU:WORKTREE] %s', entry.file)
-    endif
-
-    left_bufnr = SetupDiffPaneBuffer(left_winid, view_id, left_name, left_lines)
-    right_bufnr = SetupDiffPaneBuffer(right_winid, view_id, right_name, right_lines)
+    var left_bufnr: number = SetupDiffPaneBuffer(left_winid, view_id, left_name, entry.file, left_lines)
+    var right_bufnr: number = SetupDiffPaneBuffer(right_winid, view_id, right_name, entry.file, right_lines)
 
     state.diff_left_bufnr = left_bufnr
     state.diff_right_bufnr = right_bufnr
@@ -762,10 +708,58 @@ export def OpenDiff(target_lnum: number = -1, explicit_view_id: number = -1)
         win_execute(state.winid, 'resize ' .. string(status_height))
     endif
 
-    if IsStatusBufferVisible(state)
-        noautocmd win_gotoid(state.winid)
+    var focus_winid: number = orig_winid
+    if focus_winid <= 0
+        || win_id2win(focus_winid) <= 0
+        || (focus_winid != state.winid && focus_winid != left_winid && focus_winid != right_winid)
+        focus_winid = state.winid
+    endif
+    if focus_winid > 0 && win_id2win(focus_winid) > 0
+        noautocmd win_gotoid(focus_winid)
     endif
     CleanDiffJumpList(state.winid)
+enddef
+
+export def OpenDiff(target_lnum: number = -1, explicit_view_id: number = -1)
+    var view_id: number = explicit_view_id > 0 ? explicit_view_id : view.GetCurrentId()
+    var key: string = view.GetKey(view_id)
+    if !has_key(views, key)
+        return
+    endif
+    var state = views[key]
+
+    if !IsStatusActive(state)
+        return
+    endif
+
+    var lnum = target_lnum > 0 ? target_lnum : getcurpos(state.winid)[1]
+    var entry: dict<any> = get(state.line_map, string(lnum), {})
+    if empty(entry) || get(entry, 'file', '') == ''
+        return
+    endif
+
+    state.diff_enabled = true
+    patch.Close3Way()
+
+    var names: dict<string> = DiffPaneNames(entry)
+    var left_lines: list<string> = []
+    var right_lines: list<string> = []
+
+    if entry.section == 'staged'
+        left_lines = GetBlobLines(state.cwd, 'HEAD:' .. entry.file)
+        right_lines = GetBlobLines(state.cwd, ':' .. entry.file)
+    elseif entry.section == 'unstaged'
+        left_lines = GetBlobLines(state.cwd, ':' .. entry.file)
+        if left_lines == ['']
+            left_lines = GetBlobLines(state.cwd, 'HEAD:' .. entry.file)
+        endif
+        right_lines = ReadWorktreeLines(state.cwd .. '/' .. entry.file)
+    else # untracked
+        left_lines = ['']
+        right_lines = ReadWorktreeLines(state.cwd .. '/' .. entry.file)
+    endif
+
+    ApplyDiffContent(state, view_id, entry, names.left, left_lines, names.right, right_lines)
 enddef
 
 export def ToggleOrOpenDiff()
@@ -775,9 +769,16 @@ export def ToggleOrOpenDiff()
         return
     endif
     var state = views[key]
-    StopCursorTimer(state)
     if IsDiffOpen(state)
-        CloseDiff(key)
+        var entry: dict<any> = get(state.line_map, string(line('.')), {})
+        var is_same_file: bool = !empty(entry)
+            && get(entry, 'file', '') == get(state, 'current_diff_file', '')
+            && get(entry, 'section', '') == get(state, 'current_diff_section', '')
+        if empty(entry) || get(entry, 'file', '') == '' || is_same_file
+            CloseDiff(key)
+        else
+            OpenDiff()
+        endif
     else
         state.diff_enabled = true
         OpenDiff()
@@ -813,57 +814,9 @@ export def MoveSubView(direction: number, count: number = 1)
     endif
 
     if target_winid > 0
-        var scroll_char = direction > 0 ? "\<C-e>" : "\<C-y>"
-        var feed_cmd = printf('call feedkeys("%d%s", "xt")', count, scroll_char)
-        win_execute(target_winid, feed_cmd)
+        buffer.ScrollWindowLines(target_winid, direction, count)
         redraw
     endif
-enddef
-
-export def OnStatusCursorMoved()
-    var view_id: number = view.GetCurrentId()
-    var key: string = view.GetKey(view_id)
-    if !has_key(views, key)
-        return
-    endif
-    var state = views[key]
-    StopCursorTimer(state)
-
-    if !state.diff_enabled || !IsDiffOpen(state) || !IsStatusActive(state)
-        return
-    endif
-
-    var cur_l = line('.')
-    var entry = get(state.line_map, string(cur_l), {})
-    if empty(entry) || get(entry, 'file', '') == ''
-        return
-    endif
-
-    if entry.file == get(state, 'current_diff_file', '') && entry.section == get(state, 'current_diff_section', '')
-        return
-    endif
-
-    var is_large = IsLargeDiffEntry(state, entry)
-    var delay_ms = is_large ? LargeDiffDelayMs() : NormalDiffDelayMs()
-
-    if is_large
-        ShowPendingLargeDiff(state, entry, delay_ms)
-    endif
-
-    state.cursor_timer = timer_start(delay_ms, (_) => {
-        if !has_key(views, key)
-            return
-        endif
-        var cur_s = views[key]
-        cur_s.cursor_timer = -1
-        if !cur_s.diff_enabled || !IsDiffOpen(cur_s) || !IsStatusActive(cur_s)
-            return
-        endif
-        if getcurpos(cur_s.winid)[1] != cur_l
-            return
-        endif
-        OpenDiff(cur_l, view_id)
-    })
 enddef
 
 export def CycleFocus(direction: number = 1)
@@ -924,7 +877,6 @@ export def GoToFile()
 
     var target_path = state.cwd .. '/' .. entry.file
     state.is_hidden = true
-    StopCursorTimer(state)
     StopStatusJobs(key)
     CloseDiff(key)
     CleanDiffJumpList(state.winid)
@@ -971,7 +923,6 @@ export def OnBufHidden(abuf: number = -1)
     if has_key(views, key)
         var state = views[key]
         state.is_hidden = true
-        StopCursorTimer(state)
         StopStatusJobs(key)
         CloseDiff(key)
     endif
@@ -998,7 +949,6 @@ export def OnBufWipeout(abuf: number = -1)
     var key: string = view.GetKey(view_id)
     if has_key(views, key)
         var state = views[key]
-        StopCursorTimer(state)
         StopStatusJobs(key)
         CloseDiff(key)
         patch.Close3Way()

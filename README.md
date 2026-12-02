@@ -125,18 +125,6 @@ let g:gitu_log_max_count = 1000
 " Height (in rows) of the status window when split with diff / patch panels (default: 15)
 let g:gitu_status_height = 15
 
-" Debounce delay (ms) before updating diff on cursor move for normal files in :GitUStatus (default: 50)
-let g:gitu_diff_delay = 50
-
-" Delay (ms) before rendering large diffs on cursor move in :GitUStatus (default: 3000)
-let g:gitu_large_diff_delay = 3000
-
-" Line-change threshold (added + deleted) for treating a diff as large (default: 500)
-let g:gitu_large_diff_lines = 500
-
-" File size threshold (bytes) for treating a worktree file diff as large (default: 102400)
-let g:gitu_large_diff_bytes = 102400
-
 " Height (in rows) of the top commit detail/diff pane in :GitUBlame (default: 15)
 let g:gitu_blame_detail_height = 15
 
