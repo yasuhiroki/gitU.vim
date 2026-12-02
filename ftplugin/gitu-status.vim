@@ -6,7 +6,6 @@ endif
 b:did_ftplugin = 1
 
 import autoload 'gitu/status/view.vim' as status
-import autoload 'gitu/commit/view.vim' as commit
 
 setlocal nowrap
 setlocal cursorline
@@ -26,7 +25,7 @@ xnoremap <buffer> <silent> << <Esc><ScriptCmd>status.StageVisual()<CR>
 xnoremap <buffer> <silent> >> <Esc><ScriptCmd>status.UnstageVisual()<CR>
 nnoremap <buffer> <silent> dd <ScriptCmd>status.ToggleOrOpenDiff()<CR>
 nnoremap <buffer> <silent> pp <ScriptCmd>status.OpenPatchEdit()<CR>
-nnoremap <buffer> <silent> cc <ScriptCmd>commit.Open()<CR>
+nnoremap <buffer> <silent> cc <ScriptCmd>status.OpenCommit()<CR>
 nnoremap <buffer> <silent> gf <ScriptCmd>status.GoToFile()<CR>
 nnoremap <buffer> <silent> o <ScriptCmd>status.GoToFile()<CR>
 nnoremap <buffer> <silent> <CR> <ScriptCmd>status.GoToFile()<CR>

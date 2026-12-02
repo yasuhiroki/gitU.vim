@@ -4,6 +4,7 @@ import autoload 'gitu/core/buffer.vim'
 import autoload 'gitu/core/git.vim'
 import autoload 'gitu/core/notify.vim'
 import autoload 'gitu/core/view.vim'
+import autoload 'gitu/commit/view.vim' as commit
 import autoload 'gitu/status/parser.vim'
 import autoload 'gitu/status/patch.vim'
 
@@ -619,6 +620,18 @@ export def CloseDiff(key: string = '')
     var state = views[lookup_key]
     state.diff_enabled = false
     CloseDiffWindows(state)
+enddef
+
+export def OpenCommit()
+    var view_id: number = view.GetCurrentId()
+    var key: string = view.GetKey(view_id)
+    if !has_key(views, key)
+        commit.Open()
+        return
+    endif
+    var state = views[key]
+    var has_staged: bool = !empty(get(get(state, 'parsed_status', {}), 'staged', []))
+    commit.OpenForRepo(state.cwd, has_staged)
 enddef
 
 export def OpenPatchEdit()

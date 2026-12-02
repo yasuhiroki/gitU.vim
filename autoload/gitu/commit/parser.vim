@@ -142,7 +142,27 @@ export def ResolveCommentChar(repo_root: string): string
     return '#'
 enddef
 
-export def BuildCommitEditorState(repo_root: string, extra_args: list<string> = []): dict<any>
+export def FormatStatusComments(status_lines: list<string>, comment_char: string): list<string>
+    var result: list<string> = []
+    for line in status_lines
+        add(result, line == '' ? comment_char : comment_char .. ' ' .. line)
+    endfor
+    return result
+enddef
+
+export def FormatVerboseDiffSection(diff_lines: list<string>, comment_char: string): list<string>
+    var section: list<string> = [
+        comment_char .. ' ------------------------ >8 ------------------------',
+        comment_char .. ' Do not modify or remove the line above.',
+        comment_char .. ' Everything below it will be ignored.',
+    ]
+    if !empty(diff_lines)
+        extend(section, diff_lines)
+    endif
+    return section
+enddef
+
+export def BuildCommitInitialState(repo_root: string, extra_args: list<string> = []): dict<any>
     var cfg: dict<string> = ReadCommitConfig(repo_root)
     var c: string = cfg.comment_char
     var lines: list<string> = []
@@ -226,28 +246,36 @@ export def BuildCommitEditorState(repo_root: string, extra_args: list<string> = 
     add(lines, printf('%s with ''%s'' will be ignored, and an empty message aborts the commit.', c, c))
     add(lines, c)
 
-    var status_lines: list<string> = systemlist(['git', '-C', repo_root, 'status'])
-    if v:shell_error == 0 && !empty(status_lines)
-        for line in status_lines
-            add(lines, line == '' ? c : c .. ' ' .. line)
-        endfor
-    endif
-
     var is_verbose: bool = index(extra_args, '-v') >= 0
         || index(extra_args, '--verbose') >= 0
         || IsTruthyGitBool(cfg.verbose)
 
-    if is_verbose
-        add(lines, c .. ' ------------------------ >8 ------------------------')
-        add(lines, c .. ' Do not modify or remove the line above.')
-        add(lines, c .. ' Everything below it will be ignored.')
-        var diff_cmd: list<string> = is_amend
+    return {
+        lines: lines,
+        comment_char: c,
+        is_amend: is_amend,
+        is_verbose: is_verbose,
+        status_placeholder: c .. ' Loading git status...',
+    }
+enddef
+
+export def BuildCommitEditorState(repo_root: string, extra_args: list<string> = []): dict<any>
+    var initial: dict<any> = BuildCommitInitialState(repo_root, extra_args)
+    var lines: list<string> = copy(initial.lines)
+    var c: string = initial.comment_char
+
+    var status_lines: list<string> = systemlist(['git', '-C', repo_root, 'status'])
+    if v:shell_error == 0 && !empty(status_lines)
+        extend(lines, FormatStatusComments(status_lines, c))
+    endif
+
+    if initial.is_verbose
+        var diff_cmd: list<string> = initial.is_amend
             ? ['git', '-C', repo_root, 'diff', 'HEAD^', 'HEAD']
             : ['git', '-C', repo_root, 'diff', '--cached']
         var diff_lines: list<string> = systemlist(diff_cmd)
-        if v:shell_error == 0 && !empty(diff_lines)
-            extend(lines, diff_lines)
-        endif
+        var valid_diff: list<string> = (v:shell_error == 0 && !empty(diff_lines)) ? diff_lines : []
+        extend(lines, FormatVerboseDiffSection(valid_diff, c))
     endif
 
     return { lines: lines, comment_char: c }

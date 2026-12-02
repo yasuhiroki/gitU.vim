@@ -157,7 +157,7 @@ def TestStatusKeymaps()
 
     var map_commit = maparg('cc', 'n', false, true)
     assert_false(empty(map_commit))
-    assert_match('commit\.Open()', map_commit.rhs)
+    assert_match('status\.OpenCommit()', map_commit.rhs)
 
     var map_s_cj = maparg('<C-j>', 'n', false, true)
     assert_false(empty(map_s_cj))

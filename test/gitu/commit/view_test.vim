@@ -2,6 +2,7 @@ vim9script
 
 import autoload 'gitu/commit/view.vim' as commit
 import autoload 'gitu/cmd/proxy.vim' as cmd
+import autoload 'gitu/status/view.vim' as status
 
 def WaitFor(Condition: func(): bool, timeout: number = 3000): bool
     var start = reltime()
@@ -145,11 +146,60 @@ def TestCommitNotGitRepo()
     endtry
 enddef
 
+def TestStatusCcOpensCommitAndLoadsStatusAsync()
+    var temp_dir = printf('/tmp/test_status_cc_%d_%d', getpid(), localtime())
+    mkdir(temp_dir, 'p')
+
+    system(['git', '-C', temp_dir, 'init', '-b', 'main'])
+    system(['git', '-C', temp_dir, 'config', 'user.name', 'Test'])
+    system(['git', '-C', temp_dir, 'config', 'user.email', 'test@example.com'])
+    system(['git', '-C', temp_dir, 'config', 'commit.template', ''])
+
+    writefile(['staged content'], temp_dir .. '/staged.txt')
+    system(['git', '-C', temp_dir, 'add', 'staged.txt'])
+
+    var orig_cwd = getcwd()
+    try
+        execute 'cd ' .. fnameescape(temp_dir)
+        status.Open()
+
+        var st = status.GetState()
+        var loaded_ok = WaitFor((): bool => len(keys(st.line_map)) > 0, 3000)
+        assert_true(loaded_ok, 'Timed out waiting for status to load')
+
+        status.OpenCommit()
+        assert_equal('gitcommit', &filetype)
+        assert_equal(1, line('.'))
+
+        var async_ok = WaitFor((): bool => {
+            var lines = getline(1, '$')
+            return len(filter(copy(lines), (_, l: string): bool => stridx(l, 'Changes to be committed:') >= 0)) > 0
+        }, 3000)
+        assert_true(async_ok, 'Expected async git status lines to populate commit buffer')
+        assert_false(&modified, 'Async status insertion should preserve nomodified when buffer is untouched')
+
+        setline(1, 'feat: commit from status cc')
+        wq
+
+        var committed_ok = WaitFor((): bool => {
+            var log_out = system('git -C ' .. fnameescape(temp_dir) .. ' log --oneline')
+            return stridx(log_out, 'feat: commit from status cc') >= 0
+        }, 3000)
+        assert_true(committed_ok, 'Expected commit to succeed after :wq')
+        status.Close()
+    finally
+        silent! bdelete!
+        execute 'cd ' .. fnameescape(orig_cwd)
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     TestCommitWriteAndQuit()
     TestGitUCommitProxy()
     TestCommitWithTemplateConfig()
     TestCommitNotGitRepo()
+    TestStatusCcOpensCommitAndLoadsStatusAsync()
 
     var errors = v:errors
     if len(errors) > 0
