@@ -18,7 +18,7 @@ A Vim plugin for Git operations, written in Vim9 script.
 
 ## Requirements
 
-- Vim 9.0 or later (with `vim9script` and `job` support)
+- Vim 9.2.0250 or later
 - `git` command
 - *(Optional)* `gh` (GitHub CLI) for `:GitUIssue`, `:GitUPr`, `:GitUProject`, and `:GitUGh`
 
