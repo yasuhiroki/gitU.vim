@@ -33,7 +33,7 @@ Key Features:
 - Buffer-local keymaps and dedicated filetypes with syntax highlighting.
 
 Requirements:
-- Vim 9.0 or later (with `+vim9script` and `+job` support)
+- Vim 9.2.0250 or later (with `+vim9script` and `+job` support)
 - `git` command in `$PATH`
 - (Optional) `gh` (GitHub CLI) in `$PATH` for `:GitUIssue`, `:GitUPr`,
   `:GitUProject`, and `:GitUGh` commands.
