@@ -16,6 +16,20 @@ A Vim plugin for Git operations, written in Vim9 script.
 - **Asynchronous Git Proxy (`:GitU <args...>`)**: Run any Git commands asynchronously directly from Vim with completion (e.g., `:GitU push`, `:GitU fetch`, `:GitU checkout <branch>`). Running `:GitU` without arguments opens the status viewer.
 - **Optional GitHub CLI (`gh`) Integration (`:GitUIssue`, `:GitUPr`, `:GitUProject`, `:GitUGh`)**: Multi-pane viewers for listing and inspecting GitHub Issues, Pull Requests (with file-filterable diffs), and Projects/items.
 
+### Screenshot
+
+`:GitUStatus`
+<img width="100%" alt="image" src="https://github.com/user-attachments/assets/d4f4a82c-b812-4190-84df-79a603dcffbc" />
+
+show diff in `:GitUStatus`
+<img width="100%" alt="image" src="https://github.com/user-attachments/assets/ce60d67b-b709-4cdb-8e67-14b360295ef3" />
+
+`:GitULog`
+<img width="100%" alt="image" src="https://github.com/user-attachments/assets/fab6a25e-12cc-4499-a3f3-811064983812" />
+
+`:GitUBlame`
+<img width="100%" alt="image" src="https://github.com/user-attachments/assets/baccab14-0b47-4bbf-9a7e-2e77a9e58343" />
+
 ## Requirements
 
 - Vim 9.2.0250 or later
@@ -136,6 +150,13 @@ let g:gitu_blame_width = 55
 " Executable name or path for GitHub CLI (default: 'gh')
 let g:gitu_gh_executable = 'gh'
 ```
+
+## Reference
+
+Inspired by
+
+- [gin.vim](https://github.com/lambdalisue/vim-gin)
+- [agit.vim](https://github.com/cohama/agit.vim)
 
 ## License
 
