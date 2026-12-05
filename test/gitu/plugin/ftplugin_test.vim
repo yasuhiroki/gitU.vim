@@ -247,6 +247,14 @@ def TestBlameKeymaps()
     assert_false(empty(map_gp))
     assert_match('blame\.OpenPullRequest()', map_gp.rhs)
 
+    var map_cj = maparg('<C-j>', 'n', false, true)
+    assert_false(empty(map_cj))
+    assert_match('blame\.MoveDetailView(1', map_cj.rhs)
+
+    var map_ck = maparg('<C-k>', 'n', false, true)
+    assert_false(empty(map_ck))
+    assert_match('blame\.MoveDetailView(-1', map_ck.rhs)
+
     var map_q = maparg('q', 'n', false, true)
     assert_false(empty(map_q))
     assert_match('blame\.Close()', map_q.rhs)

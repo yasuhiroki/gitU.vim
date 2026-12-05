@@ -24,6 +24,8 @@ nnoremap <buffer> <silent> <C-i> <ScriptCmd>blame.HistoryForward()<CR>
 nnoremap <buffer> <silent> yy <ScriptCmd>blame.YankCommitHash()<CR>
 nnoremap <buffer> <silent> go <ScriptCmd>blame.OpenCommitWeb()<CR>
 nnoremap <buffer> <silent> gp <ScriptCmd>blame.OpenPullRequest()<CR>
+nnoremap <buffer> <silent> <C-j> <ScriptCmd>blame.MoveDetailView(1, v:count1)<CR>
+nnoremap <buffer> <silent> <C-k> <ScriptCmd>blame.MoveDetailView(-1, v:count1)<CR>
 nnoremap <buffer> <silent> <Tab> <ScriptCmd>blame.CycleFocus(1)<CR>
 nnoremap <buffer> <silent> <S-Tab> <ScriptCmd>blame.CycleFocus(-1)<CR>
 

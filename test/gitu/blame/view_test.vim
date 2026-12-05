@@ -475,6 +475,65 @@ def TestBlameOpenPullRequest()
     endtry
 enddef
 
+def TestBlameMoveDetailView()
+    var temp_dir = fnamemodify('./tmp/test_blame_scroll_' .. getpid() .. '_' .. localtime(), ':p')
+    mkdir(temp_dir, 'p')
+
+    system(['git', '-C', temp_dir, 'init', '-b', 'main'])
+    system(['git', '-C', temp_dir, 'config', 'user.name', 'TestUser'])
+    system(['git', '-C', temp_dir, 'config', 'user.email', 'test@example.com'])
+
+    var file_path = temp_dir .. '/long.txt'
+    var lines: list<string> = map(range(1, 35), (_, i: number): string => 'line_' .. string(i))
+    writefile(lines, file_path)
+    system(['git', '-C', temp_dir, 'add', 'long.txt'])
+    system(['git', '-C', temp_dir, 'commit', '-m', 'feat: long diff commit'])
+
+    try
+        execute 'edit ' .. fnameescape(file_path)
+        &lines = 50
+        blame.Open()
+
+        var state = blame.GetState()
+        var ok = WaitFor((): bool => get(blame.GetState(state.id), 'loaded', false) && len(getbufline(state.detail_bufnr, 1, '$')) > 30, 3000)
+        assert_true(ok, 'Timed out waiting for blame detail lines')
+
+        win_gotoid(state.file_winid)
+        var file_cj = maparg('<C-j>', 'n', false, true)
+        assert_false(empty(file_cj))
+        assert_match('MoveDetailView(1', file_cj.rhs)
+        var file_ck = maparg('<C-k>', 'n', false, true)
+        assert_false(empty(file_ck))
+        assert_match('MoveDetailView(-1', file_ck.rhs)
+
+        win_gotoid(state.blame_winid)
+        assert_equal(1, getwininfo(state.detail_winid)[0].topline)
+        blame.MoveDetailView(1, 3)
+        assert_equal(4, getwininfo(state.detail_winid)[0].topline)
+        assert_equal(state.blame_winid, win_getid())
+
+        blame.MoveDetailView(-1, 2)
+        assert_equal(2, getwininfo(state.detail_winid)[0].topline)
+        assert_equal(state.blame_winid, win_getid())
+
+        win_execute(state.detail_winid, 'normal! gg0')
+        win_gotoid(state.file_winid)
+        assert_equal(1, getwininfo(state.detail_winid)[0].topline)
+        blame.MoveDetailView(1, 4)
+        assert_equal(5, getwininfo(state.detail_winid)[0].topline)
+        assert_equal(state.file_winid, win_getid())
+
+        blame.MoveDetailView(-1, 2)
+        assert_equal(3, getwininfo(state.detail_winid)[0].topline)
+        assert_equal(state.file_winid, win_getid())
+
+        blame.Close()
+    finally
+        silent! bdelete!
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     try
         TestCalculateAgeIndices()
@@ -483,6 +542,7 @@ def RunAll()
         TestBlameCustomDetailHeight()
         TestBlameNotGitRepo()
         TestBlameOpenPullRequest()
+        TestBlameMoveDetailView()
     catch
         echomsg 'EXCEPTION: ' .. v:exception .. ' at ' .. v:throwpoint
         cquit!

@@ -316,6 +316,8 @@ def SetupFilePaneMappings()
     nnoremap <buffer> <silent> <C-o> <ScriptCmd>HistoryBack()<CR>
     nnoremap <buffer> <silent> <C-i> <ScriptCmd>HistoryForward()<CR>
     nnoremap <buffer> <silent> gp <ScriptCmd>OpenPullRequest()<CR>
+    nnoremap <buffer> <silent> <C-j> <ScriptCmd>MoveDetailView(1, v:count1)<CR>
+    nnoremap <buffer> <silent> <C-k> <ScriptCmd>MoveDetailView(-1, v:count1)<CR>
     nnoremap <buffer> <silent> <Tab> <ScriptCmd>CycleFocus(1)<CR>
     nnoremap <buffer> <silent> <S-Tab> <ScriptCmd>CycleFocus(-1)<CR>
     augroup GitUBlameFilePane
@@ -619,6 +621,20 @@ export def OpenPullRequestWeb()
         return
     endif
     github.OpenPullRequest(state.cwd, hash)
+enddef
+
+export def MoveDetailView(direction: number, count: number = 1)
+    var view_id: number = view.GetCurrentId()
+    var key: string = view.GetKey(view_id)
+    if !has_key(views, key)
+        return
+    endif
+    var state = views[key]
+    var detail_winid: number = get(state, 'detail_winid', -1)
+    if detail_winid > 0 && win_id2win(detail_winid) > 0
+        buffer.ScrollWindowLines(detail_winid, direction, count)
+        redraw
+    endif
 enddef
 
 export def CycleFocus(direction: number = 1)

@@ -114,6 +114,7 @@ show diff in `:GitUStatus`
 - `yy`: Copy commit hash of the current blame line
 - `go`: Open the commit on GitHub in the web browser
 - `gp`: Open the pull request containing the commit in Vim (`:GitUPr`, requires `gh`)
+- `<C-j>` / `<C-k>`: Scroll downwards / upwards in the commit detail pane without moving cursor focus
 - `<Tab>` / `<S-Tab>`: Cycle focus across panes
 - `u`: Refresh the blame view
 - `q`: Close the blame view
