@@ -1,6 +1,7 @@
 vim9script
 
 import autoload 'gitu/blame/view.vim' as blame
+import autoload 'gitu/gh/view.vim' as gh_view
 
 def WaitFor(Condition: func(): bool, timeout: number = 3000): bool
     var start = reltime()
@@ -259,6 +260,221 @@ def TestBlameNotGitRepo()
     endtry
 enddef
 
+def CreateMockBlameGh(temp_dir: string, hash_rebased: string, hash_direct: string): string
+    var mock_path = temp_dir .. '/mock_gh.sh'
+    var lines = [
+        '#!/bin/sh',
+        'cmd="$1"',
+        'sub="$2"',
+        'if [ "$cmd" = "api" ]; then',
+        '  case "$sub" in',
+        '    */commits/' .. hash_rebased .. '/pulls)',
+        '      cat << ''EOF''',
+        '[',
+        '  {"number": 50, "state": "closed", "merged_at": null, "title": "Closed Unmerged PR", "user": {"login": "bob"}, "base": {"ref": "main"}, "head": {"ref": "old-feat"}, "html_url": "https://github.com/owner/repo/pull/50"},',
+        '  {"number": 55, "state": "closed", "merged_at": "2026-11-01T10:00:00Z", "title": "Merged Feature PR", "user": {"login": "alice"}, "base": {"ref": "main"}, "head": {"ref": "feat-55"}, "html_url": "https://github.com/owner/repo/pull/55"}',
+        ']',
+        'EOF',
+        '      exit 0',
+        '      ;;',
+        '    */commits/' .. hash_direct .. '/pulls)',
+        '      echo "[]"',
+        '      exit 0',
+        '      ;;',
+        '  esac',
+        '  echo "[]"',
+        '  exit 0',
+        'fi',
+        'if [ "$cmd" = "pr" ] && [ "$sub" = "list" ]; then',
+        '  exit 1',
+        'fi',
+        'if [ "$cmd" = "pr" ] && [ "$sub" = "view" ]; then',
+        '  num="$3"',
+        '  cat << EOF',
+        '{',
+        '  "number": $num,',
+        '  "state": "MERGED",',
+        '  "isDraft": false,',
+        '  "title": "PR #$num Title",',
+        '  "author": {"login": "alice"},',
+        '  "baseRefName": "main",',
+        '  "headRefName": "feat-$num",',
+        '  "reviewDecision": "APPROVED",',
+        '  "additions": 1,',
+        '  "deletions": 0,',
+        '  "changedFiles": 1,',
+        '  "createdAt": "2026-11-01T10:00:00Z",',
+        '  "updatedAt": "2026-11-02T12:00:00Z",',
+        '  "url": "https://github.com/owner/repo/pull/$num",',
+        '  "body": "PR description for $num",',
+        '  "comments": [],',
+        '  "files": [{"path": "app.py", "additions": 1, "deletions": 0}]',
+        '}',
+        'EOF',
+        '  exit 0',
+        'fi',
+        'if [ "$cmd" = "pr" ] && [ "$sub" = "diff" ]; then',
+        '  num="$3"',
+        '  cat << EOF',
+        'diff --git a/app.py b/app.py',
+        '--- a/app.py',
+        '+++ b/app.py',
+        '@@ -1 +1 @@',
+        '-old',
+        '+pr $num change',
+        'EOF',
+        '  exit 0',
+        'fi',
+        'exit 1',
+    ]
+    writefile(lines, mock_path)
+    setfperm(mock_path, 'rwxr-xr-x')
+    return mock_path
+enddef
+
+def TestBlameOpenPullRequest()
+    &lines = 50
+    var temp_dir = fnamemodify('./tmp/test_blame_pr_' .. getpid() .. '_' .. localtime(), ':p')
+    mkdir(temp_dir, 'p')
+
+    system(['git', '-C', temp_dir, 'init', '-b', 'main'])
+    system(['git', '-C', temp_dir, 'config', 'user.name', 'TestUser'])
+    system(['git', '-C', temp_dir, 'config', 'user.email', 'test@example.com'])
+
+    var file_path = temp_dir .. '/app.py'
+    writefile(['line1_squash', 'line2_init', 'line3_init'], file_path)
+    system(['git', '-C', temp_dir, 'add', 'app.py'])
+    system(['git', '-C', temp_dir, 'commit', '-m', 'feat: squash change (#42)'])
+
+    writefile(['line1_squash', 'line2_rebased', 'line3_init'], file_path)
+    system(['git', '-C', temp_dir, 'add', 'app.py'])
+    system(['git', '-C', temp_dir, 'commit', '-m', 'fix: rebased change'])
+    var hash2 = trim(system(['git', '-C', temp_dir, 'rev-parse', 'HEAD']))
+
+    writefile(['line1_squash', 'line2_rebased', 'line3_direct'], file_path)
+    system(['git', '-C', temp_dir, 'add', 'app.py'])
+    system(['git', '-C', temp_dir, 'commit', '-m', 'chore: direct push'])
+    var hash3 = trim(system(['git', '-C', temp_dir, 'rev-parse', 'HEAD']))
+
+    var mock_gh = CreateMockBlameGh(temp_dir, hash2, hash3)
+    g:gitu_gh_executable = mock_gh
+
+    try
+        execute 'edit ' .. fnameescape(file_path)
+        blame.Open()
+
+        var blame_state = blame.GetState()
+        var ok = WaitFor((): bool => get(blame.GetState(blame_state.id), 'loaded', false), 3000)
+        assert_true(ok, 'Timed out waiting for blame load in PR test')
+
+        # Verify gp mappings are registered on file and detail panes
+        win_gotoid(blame_state.file_winid)
+        var file_gp = maparg('gp', 'n', false, true)
+        assert_false(empty(file_gp))
+        assert_match('OpenPullRequest()', file_gp.rhs)
+
+        win_gotoid(blame_state.detail_winid)
+        var detail_gp = maparg('gp', 'n', false, true)
+        assert_false(empty(detail_gp))
+        assert_match('OpenPullRequest()', detail_gp.rhs)
+
+        # Case 1: line 1 commit has (#42) locally -> opens 2-pane PR #42 without calling gh pr list
+        win_gotoid(blame_state.blame_winid)
+        normal! 1G
+        blame.OnBlameCursorMoved(true)
+        var tabs_before = tabpagenr('$')
+
+        blame.OpenPullRequest()
+        assert_equal(tabs_before + 1, tabpagenr('$'), 'Should open a new tab for PR #42')
+        assert_equal(2, winnr('$'), 'Single PR view should open 2 panes (detail + diff)')
+        var pr_state = gh_view.GetState()
+        assert_equal(-1, pr_state.list_winid, 'Single PR view should not create list pane')
+        assert_equal(pr_state.detail_winid, win_getid(), 'Focus should start on PR detail pane')
+
+        ok = WaitFor((): bool => len(pr_state.pr_diff_lines) > 0 && getbufline(pr_state.detail_bufnr, 1)[0] =~ '^PR:\s\+#42', 3000)
+        assert_true(ok, 'Timed out waiting for PR #42 detail and diff')
+        assert_true(index(getbufline(pr_state.sub_bufnr, 1, '$'), '+pr 42 change') >= 0)
+
+        gh_view.CycleFocus(1)
+        assert_equal(pr_state.sub_winid, win_getid(), 'CycleFocus should jump to diff pane')
+        gh_view.CycleFocus(1)
+        assert_equal(pr_state.detail_winid, win_getid(), 'CycleFocus should wrap back to detail pane')
+
+        gh_view.Refresh()
+        ok = WaitFor((): bool => getbufline(pr_state.detail_bufnr, 1)[0] =~ '^PR:\s\+#42', 3000)
+        assert_true(ok, 'Refresh in scoped PR view should reload PR #42')
+        assert_equal(-1, pr_state.list_winid)
+
+        gh_view.Close()
+        assert_equal(tabs_before, tabpagenr('$'))
+
+        # Case 1b: invoke OpenPullRequest from detail pane using current_hash
+        win_gotoid(blame_state.detail_winid)
+        blame.OpenPullRequest()
+        assert_equal(tabs_before + 1, tabpagenr('$'), 'Should open PR #42 from detail pane')
+        var pr_state_detail = gh_view.GetState()
+        ok = WaitFor((): bool => getbufline(pr_state_detail.detail_bufnr, 1)[0] =~ '^PR:\s\+#42', 3000)
+        assert_true(ok, 'Timed out waiting for PR #42 detail from detail pane')
+        gh_view.Close()
+
+        # Case 2: line 2 commit has no local PR -> async gh api lists ONLY matching PRs (#55 merged first, then #50)
+        win_gotoid(blame_state.blame_winid)
+        normal! 2G
+        blame.OnBlameCursorMoved(true)
+        blame.OpenPullRequest()
+
+        ok = WaitFor((): bool => tabpagenr('$') == tabs_before + 1, 3000)
+        assert_true(ok, 'Timed out waiting for async PR lookup tab')
+        var pr_state2 = gh_view.GetState()
+        assert_equal(3, winnr('$'), 'Multiple matching PRs should open 3 panes')
+        assert_true(pr_state2.list_winid > 0, 'Multiple matching PRs should include list pane')
+
+        ok = WaitFor((): bool => len(pr_state2.pr_diff_lines) > 0 && getbufline(pr_state2.detail_bufnr, 1)[0] =~ '^PR:\s\+#55', 3000)
+        assert_true(ok, 'Timed out waiting for PR #55 detail and diff')
+
+        var list_lines = getbufline(pr_state2.list_bufnr, 1, '$')
+        assert_equal(2, len(list_lines), 'PR list should show only matching PRs')
+        assert_match('^#55\s\+\[MERGED\]', list_lines[0])
+        assert_match('^#50\s\+\[CLOSED\]', list_lines[1])
+        assert_true(index(getbufline(pr_state2.sub_bufnr, 1, '$'), '+pr 55 change') >= 0)
+
+        # Selecting #50 from the scoped list updates detail & diff to #50
+        win_gotoid(pr_state2.list_winid)
+        cursor(2, 1)
+        gh_view.OnListCursorMoved(true)
+        ok = WaitFor((): bool => getbufline(pr_state2.detail_bufnr, 1)[0] =~ '^PR:\s\+#50' && index(getbufline(pr_state2.sub_bufnr, 1, '$'), '+pr 50 change') >= 0, 3000)
+        assert_true(ok, 'Selecting second matching PR #50 should update detail and diff')
+
+        gh_view.Close()
+
+        # Case 3: line 3 commit has no associated PR -> warns and stays in blame tab
+        win_gotoid(blame_state.blame_winid)
+        normal! 3G
+        blame.OnBlameCursorMoved(true)
+        messages clear
+        blame.OpenPullRequest()
+
+        ok = WaitFor((): bool => execute('messages') =~ 'No pull request found for commit', 3000)
+        assert_true(ok, 'Expected warning message when no PR is found')
+        assert_equal(tabs_before, tabpagenr('$'))
+
+        # Case 4: missing gh executable -> warns and does not open tab
+        g:gitu_gh_executable = 'nonexistent_gh_binary_xyz_999'
+        normal! 1G
+        blame.OpenPullRequest()
+        assert_equal(tabs_before, tabpagenr('$'))
+
+        blame.Close()
+    finally
+        while tabpagenr('$') > 1
+            tabclose!
+        endwhile
+        unlet! g:gitu_gh_executable
+        silent! bdelete!
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     try
         TestCalculateAgeIndices()
@@ -266,6 +482,7 @@ def RunAll()
         TestBlameOpenAndHistoryNavigation()
         TestBlameCustomDetailHeight()
         TestBlameNotGitRepo()
+        TestBlameOpenPullRequest()
     catch
         echomsg 'EXCEPTION: ' .. v:exception .. ' at ' .. v:throwpoint
         cquit!

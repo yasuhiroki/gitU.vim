@@ -316,6 +316,56 @@ export def ParsePrDetail(lines: list<string>): dict<any>
     return type(data) == v:t_dict ? data : {}
 enddef
 
+export def ParseCommitPulls(lines: list<string>): list<dict<any>>
+    var data = SafeJsonDecode(lines, [])
+    return type(data) == v:t_list ? data : []
+enddef
+
+export def NormalizeCommitPulls(prs: list<dict<any>>): list<dict<any>>
+    var merged: list<dict<any>> = []
+    var others: list<dict<any>> = []
+
+    for pr in prs
+        if type(pr) != v:t_dict
+            continue
+        endif
+        var num_str: string = ToStr(get(pr, 'number', ''))
+        if num_str == '' || str2nr(num_str) <= 0
+            continue
+        endif
+
+        var merged_at = get(pr, 'merged_at', '')
+        var is_merged: bool = type(merged_at) == v:t_string && merged_at != ''
+
+        var user = get(pr, 'user', {})
+        var author_login: string = type(user) == v:t_dict ? ToStr(get(user, 'login', '')) : ''
+        var base_obj = get(pr, 'base', {})
+        var base_ref: string = type(base_obj) == v:t_dict ? ToStr(get(base_obj, 'ref', '')) : ToStr(get(pr, 'baseRefName', ''))
+        var head_obj = get(pr, 'head', {})
+        var head_ref: string = type(head_obj) == v:t_dict ? ToStr(get(head_obj, 'ref', '')) : ToStr(get(pr, 'headRefName', ''))
+        var state_val: string = is_merged ? 'MERGED' : toupper(ToStr(get(pr, 'state', 'OPEN'), 'OPEN'))
+
+        var item: dict<any> = {
+            number: str2nr(num_str),
+            title: ToStr(get(pr, 'title', '')),
+            state: state_val,
+            isDraft: get(pr, 'draft', get(pr, 'isDraft', false)),
+            author: author_login != '' ? {login: author_login} : get(pr, 'author', {}),
+            baseRefName: base_ref,
+            headRefName: head_ref,
+            labels: get(pr, 'labels', []),
+            url: ToStr(get(pr, 'html_url', get(pr, 'url', ''))),
+        }
+        if is_merged
+            add(merged, item)
+        else
+            add(others, item)
+        endif
+    endfor
+
+    return merged + others
+enddef
+
 export def RenderPrDetail(pr: dict<any>): dict<any>
     if empty(pr)
         return {

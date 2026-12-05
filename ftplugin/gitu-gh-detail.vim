@@ -35,4 +35,5 @@ nnoremap <buffer> <silent> <S-Tab> <ScriptCmd>gh_view.CycleFocus(-1)<CR>
 augroup GitUGhDetailBuffer
     autocmd! * <buffer>
     autocmd CursorMoved <buffer> gh_view.OnDetailCursorMoved(false)
+    autocmd BufWipeout <buffer> gh_view.OnBufWipeout()
 augroup END

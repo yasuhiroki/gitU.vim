@@ -249,12 +249,51 @@ def TestDetailMarkdownSyntax()
     bwipeout!
 enddef
 
+def TestCommitPullsParsing()
+    assert_equal([], parser.NormalizeCommitPulls(parser.ParseCommitPulls([])))
+    assert_equal([], parser.NormalizeCommitPulls(parser.ParseCommitPulls(['invalid json'])))
+
+    var single_open = parser.ParseCommitPulls([
+        '[{"number": 12, "state": "open", "merged_at": null}]',
+    ])
+    assert_equal(1, len(single_open))
+    var norm_single = parser.NormalizeCommitPulls(single_open)
+    assert_equal(1, len(norm_single))
+    assert_equal(12, norm_single[0].number)
+    assert_equal('OPEN', norm_single[0].state)
+
+    var multi = parser.ParseCommitPulls([
+        '[',
+        '  {"number": 50, "state": "closed", "merged_at": null, "title": "Closed PR", "user": {"login": "bob"}, "base": {"ref": "main"}, "head": {"ref": "old-feat"}, "html_url": "https://github.com/owner/repo/pull/50"},',
+        '  {"number": 55, "state": "closed", "merged_at": "2026-11-01T10:00:00Z", "title": "Merged PR", "user": {"login": "alice"}, "base": {"ref": "main"}, "head": {"ref": "feat-55"}, "html_url": "https://github.com/owner/repo/pull/55"}',
+        ']',
+    ])
+    assert_equal(2, len(multi))
+
+    var normalized = parser.NormalizeCommitPulls(multi)
+    assert_equal(2, len(normalized))
+    assert_equal(55, normalized[0].number)
+    assert_equal('MERGED', normalized[0].state)
+    assert_equal('alice', normalized[0].author.login)
+    assert_equal('main', normalized[0].baseRefName)
+    assert_equal('feat-55', normalized[0].headRefName)
+    assert_equal('https://github.com/owner/repo/pull/55', normalized[0].url)
+
+    assert_equal(50, normalized[1].number)
+    assert_equal('CLOSED', normalized[1].state)
+    assert_equal('bob', normalized[1].author.login)
+    assert_equal('main', normalized[1].baseRefName)
+    assert_equal('old-feat', normalized[1].headRefName)
+    assert_equal('https://github.com/owner/repo/pull/50', normalized[1].url)
+enddef
+
 def RunAll()
     TestNormalizeArgs()
     TestIssueParsingAndRendering()
     TestPrParsingAndRendering()
     TestProjectParsingAndRendering()
     TestDetailMarkdownSyntax()
+    TestCommitPullsParsing()
 
     if len(v:errors) > 0
         for err in v:errors

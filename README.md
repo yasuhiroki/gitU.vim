@@ -113,7 +113,7 @@ show diff in `:GitUStatus`
 - `<C-o>` / `<C-i>`: Step backward / forward through blame commit history
 - `yy`: Copy commit hash of the current blame line
 - `go`: Open the commit on GitHub in the web browser
-- `gp`: Open the pull request containing the commit on GitHub in the web browser
+- `gp`: Open the pull request containing the commit in Vim (`:GitUPr`, requires `gh`)
 - `<Tab>` / `<S-Tab>`: Cycle focus across panes
 - `u`: Refresh the blame view
 - `q`: Close the blame view

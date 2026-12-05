@@ -239,6 +239,14 @@ def TestBlameKeymaps()
     assert_false(empty(map_ci))
     assert_match('blame\.HistoryForward()', map_ci.rhs)
 
+    var map_go = maparg('go', 'n', false, true)
+    assert_false(empty(map_go))
+    assert_match('blame\.OpenCommitWeb()', map_go.rhs)
+
+    var map_gp = maparg('gp', 'n', false, true)
+    assert_false(empty(map_gp))
+    assert_match('blame\.OpenPullRequest()', map_gp.rhs)
+
     var map_q = maparg('q', 'n', false, true)
     assert_false(empty(map_q))
     assert_match('blame\.Close()', map_q.rhs)

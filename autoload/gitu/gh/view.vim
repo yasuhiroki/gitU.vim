@@ -358,13 +358,11 @@ def LoadPrList(view_id: number)
             endif
 
             if cur.list_winid > 0 && win_id2win(cur.list_winid) > 0
-                win_execute(cur.list_winid, printf('normal! %dG0', target_lnum))
+                win_execute(cur.list_winid, printf('noautocmd normal! %dG0', target_lnum))
             endif
 
             if cur.target != '' && desired_num == cur.target
                 cur.current_number = cur.target
-                LoadPrDetail(view_id, cur.target)
-                LoadPrDiff(view_id, cur.target)
             elseif has_key(cur.line_map, string(target_lnum))
                 var ent = cur.line_map[string(target_lnum)]
                 var num_str = parser.ToStr(get(ent, 'number', ''))
@@ -629,11 +627,13 @@ def OpenByKind(kind: string, raw_args: list<string>)
         endif
     endif
 
-    win_gotoid(list_winid)
+    var focus_detail: bool = parsed_args.mode == 'show' && parsed_args.target != ''
+    win_gotoid(focus_detail ? detail_winid : list_winid)
 
     views[key] = {
         id: view_id,
         kind: kind,
+        scoped: false,
         cwd: initial_cwd,
         mode: parsed_args.mode,
         target: parsed_args.target,
@@ -686,6 +686,95 @@ export def OpenPr(...args: list<string>)
     OpenByKind('pr', args)
 enddef
 
+export def OpenCommitPrs(repo_root: string, prs: list<dict<any>>)
+    if !gh.EnsureAvailable() || empty(prs)
+        return
+    endif
+
+    var first_num: string = parser.ToStr(get(prs[0], 'number', ''))
+    if first_num == ''
+        return
+    endif
+
+    var show_list: bool = len(prs) > 1
+    next_view_id += 1
+    var view_id: number = next_view_id
+    var key: string = view.GetKey(view_id)
+
+    tabnew
+    t:gitu_view_id = view_id
+
+    var list_winid: number = -1
+    var list_bufnr: number = -1
+    if show_list
+        list_winid = win_getid()
+        list_bufnr = buffer.InitCurrentScratch('gitu-gh-list', printf('[GitU:PR #%s]', key))
+        b:gitu_view_id = view_id
+        rightbelow vnew
+    endif
+
+    var detail_winid: number = win_getid()
+    var detail_bufnr: number = buffer.InitCurrentScratch('markdown.gitu-gh-detail', printf('[GitU:PRDetail #%s]', key))
+    b:gitu_view_id = view_id
+
+    rightbelow new
+    var sub_winid: number = win_getid()
+    var sub_bufnr: number = buffer.InitCurrentScratch('gitu-diff', printf('[GitU:PRDiff #%s]', key))
+    b:gitu_view_id = view_id
+    SetupSubDiffKeymaps()
+
+    var detail_height: number = get(g:, 'gitu_commit_height', 15)
+    if detail_height > 0
+        win_execute(detail_winid, 'resize ' .. string(detail_height))
+    endif
+
+    win_gotoid(detail_winid)
+
+    views[key] = {
+        id: view_id,
+        kind: 'pr',
+        scoped: true,
+        cwd: repo_root,
+        mode: 'show',
+        target: first_num,
+        extra_args: [],
+        repo: '',
+        owner: '',
+        list_bufnr: list_bufnr,
+        list_winid: list_winid,
+        detail_bufnr: detail_bufnr,
+        detail_winid: detail_winid,
+        sub_bufnr: sub_bufnr,
+        sub_winid: sub_winid,
+        line_map: {},
+        file_map: {},
+        item_map: {},
+        current_number: first_num,
+        current_url: parser.ToStr(get(prs[0], 'url', '')),
+        current_file: '',
+        current_item_idx: '',
+        pr_diff_lines: [],
+        proj_detail: {},
+        proj_items: [],
+        proj_view_done: false,
+        proj_items_done: false,
+        cursor_timer: -1,
+    }
+
+    if show_list
+        var rendered = parser.RenderPrList(prs)
+        views[key].line_map = rendered.line_map
+        buffer.SetLines(list_bufnr, rendered.lines)
+        win_execute(list_winid, 'noautocmd normal! 1G0')
+    endif
+
+    buffer.SetLines(detail_bufnr, ['Loading pr details...'])
+    buffer.SetLines(sub_bufnr, ['Loading...'])
+
+    LoadPrDetail(view_id, first_num)
+    LoadPrDiff(view_id, first_num)
+enddef
+
 export def OpenProject(...args: list<string>)
     OpenByKind('project', args)
 enddef
@@ -715,6 +804,13 @@ export def Refresh()
         return
     endif
     var state = views[key]
+    if get(state, 'scoped', false)
+        if state.kind == 'pr' && state.current_number != ''
+            LoadPrDetail(view_id, state.current_number)
+            LoadPrDiff(view_id, state.current_number)
+        endif
+        return
+    endif
     state.target = ''
     LoadByKind(view_id)
 enddef
@@ -858,9 +954,18 @@ export def CycleFocus(direction: number = 1)
         return
     endif
     var state = views[key]
-    var wins: list<number> = [state.list_winid, state.detail_winid]
+    var wins: list<number> = []
+    if state.list_winid > 0 && win_id2win(state.list_winid) > 0
+        add(wins, state.list_winid)
+    endif
+    if state.detail_winid > 0 && win_id2win(state.detail_winid) > 0
+        add(wins, state.detail_winid)
+    endif
     if state.sub_winid > 0 && win_id2win(state.sub_winid) > 0
         add(wins, state.sub_winid)
+    endif
+    if empty(wins)
+        return
     endif
     var cur_winid = win_getid()
     var idx = index(wins, cur_winid)

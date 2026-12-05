@@ -262,7 +262,7 @@ Key Mappings in :GitUBlame:
     <C-i>               Step forward in the blame commit history.
     yy                  Copy (yank) commit hash of the blame line under cursor.
     go                  Open the commit on GitHub in the web browser.
-    gp                  Open the pull request containing the commit on GitHub.
+    gp                  Open the pull request containing the commit in Vim (:GitUPr, requires gh).
     <Tab>               Cycle focus forward across blame, file, and detail panes.
     <S-Tab>             Cycle focus backward across panes.
     u                   Refresh the blame view.

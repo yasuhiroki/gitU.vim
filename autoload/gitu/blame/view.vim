@@ -1,10 +1,13 @@
 vim9script
 
 import autoload 'gitu/core/buffer.vim'
+import autoload 'gitu/core/gh.vim'
 import autoload 'gitu/core/git.vim'
 import autoload 'gitu/core/notify.vim'
 import autoload 'gitu/core/view.vim'
 import autoload 'gitu/blame/parser.vim'
+import autoload 'gitu/gh/parser.vim' as gh_parser
+import autoload 'gitu/gh/view.vim' as gh_view
 import autoload 'gitu/log/github.vim'
 
 var next_view_id: number = 0
@@ -301,6 +304,7 @@ enddef
 
 def SetupDetailPaneMappings()
     nnoremap <buffer> <silent> q <ScriptCmd>Close()<CR>
+    nnoremap <buffer> <silent> gp <ScriptCmd>OpenPullRequest()<CR>
     nnoremap <buffer> <silent> <Tab> <ScriptCmd>CycleFocus(1)<CR>
     nnoremap <buffer> <silent> <S-Tab> <ScriptCmd>CycleFocus(-1)<CR>
 enddef
@@ -311,6 +315,7 @@ def SetupFilePaneMappings()
     nnoremap <buffer> <silent> <CR> <ScriptCmd>BlameParent()<CR>
     nnoremap <buffer> <silent> <C-o> <ScriptCmd>HistoryBack()<CR>
     nnoremap <buffer> <silent> <C-i> <ScriptCmd>HistoryForward()<CR>
+    nnoremap <buffer> <silent> gp <ScriptCmd>OpenPullRequest()<CR>
     nnoremap <buffer> <silent> <Tab> <ScriptCmd>CycleFocus(1)<CR>
     nnoremap <buffer> <silent> <S-Tab> <ScriptCmd>CycleFocus(-1)<CR>
     augroup GitUBlameFilePane
@@ -545,6 +550,62 @@ export def OpenCommitWeb()
     github.OpenCommit(state.cwd, hash)
 enddef
 
+def GetCurrentCommitHash(state: dict<any>): string
+    if win_getid() == state.detail_winid
+        return get(state, 'current_hash', '')
+    endif
+    var entry = GetCurrentLineEntry(state)
+    return get(entry, 'hash', '')
+enddef
+
+export def OpenPullRequest()
+    var view_id: number = view.GetCurrentId()
+    var key: string = view.GetKey(view_id)
+    if !has_key(views, key)
+        return
+    endif
+    var state = views[key]
+    var hash: string = GetCurrentCommitHash(state)
+    if hash == '' || hash =~ '^0\+$'
+        notify.Warn('No committed hash on current line')
+        return
+    endif
+
+    if !gh.EnsureAvailable()
+        return
+    endif
+
+    var pr_num: string = github.ResolvePrNumber(state.cwd, hash)
+    if pr_num != ''
+        gh_view.OpenCommitPrs(state.cwd, [{number: str2nr(pr_num)}])
+        return
+    endif
+
+    notify.Info(printf('Searching pull request for %s...', hash[0 : 6]))
+    gh.Run(['api', printf('repos/{owner}/{repo}/commits/%s/pulls', hash)], {
+        cwd: state.cwd,
+        task_key: 'gitu_blame_pr_' .. key,
+        on_exit: (res: dict<any>) => {
+            if !has_key(views, key)
+                return
+            endif
+            if res.status != 0
+                notify.Warn(empty(res.stderr)
+                    ? printf('Failed to search pull request for commit %s', hash[0 : 6])
+                    : join(res.stderr, ' '))
+                return
+            endif
+            var prs = gh_parser.ParseCommitPulls(res.stdout)
+            var normalized = gh_parser.NormalizeCommitPulls(prs)
+            if empty(normalized)
+                notify.Warn(printf('No pull request found for commit %s', hash[0 : 6]))
+                return
+            endif
+            gh_view.OpenCommitPrs(views[key].cwd, normalized)
+        },
+    })
+enddef
+
 export def OpenPullRequestWeb()
     var view_id: number = view.GetCurrentId()
     var key: string = view.GetKey(view_id)
@@ -552,8 +613,7 @@ export def OpenPullRequestWeb()
         return
     endif
     var state = views[key]
-    var entry = GetCurrentLineEntry(state)
-    var hash: string = get(entry, 'hash', '')
+    var hash: string = GetCurrentCommitHash(state)
     if hash == '' || hash =~ '^0\+$'
         notify.Warn('No committed hash on current line')
         return
@@ -607,6 +667,7 @@ export def OnBufWipeout()
     if has_key(views, key)
         git.StopByKey('gitu_blame_' .. key)
         git.StopByKey('gitu_blame_detail_' .. key)
+        gh.StopByKey('gitu_blame_pr_' .. key)
         remove(views, key)
     endif
 enddef
