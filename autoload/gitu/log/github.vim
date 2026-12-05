@@ -46,23 +46,32 @@ export def ExtractPrNumber(text: string): string
     return ''
 enddef
 
-export def ResolvePrUrl(cwd: string, repo_url: string, hash: string): string
-    var msg = system('git -C ' .. fnameescape(cwd) .. ' show -s --format=%B ' .. fnameescape(hash))
-    if v:shell_error == 0 && msg != ''
-        var pr_num = ExtractPrNumber(msg)
+export def ResolvePrNumber(cwd: string, hash: string): string
+    var msg_lines = systemlist(['git', '-C', cwd, 'show', '-s', '--format=%B', hash])
+    if v:shell_error == 0 && !empty(msg_lines)
+        var pr_num = ExtractPrNumber(join(msg_lines, "\n"))
         if pr_num != ''
-            return printf('%s/pull/%s', repo_url, pr_num)
+            return pr_num
         endif
     endif
 
-    var merge_log = system('git -C ' .. fnameescape(cwd) .. ' log --merges --ancestry-path --reverse --format=%s ' .. fnameescape(hash) .. '..HEAD')
-    if v:shell_error == 0 && merge_log != ''
-        for line in split(merge_log, "\n")
+    var merge_lines = systemlist(['git', '-C', cwd, 'log', '--merges', '--ancestry-path', '--reverse', '--format=%s', hash .. '..HEAD'])
+    if v:shell_error == 0 && !empty(merge_lines)
+        for line in merge_lines
             var pr_num = ExtractPrNumber(line)
             if pr_num != ''
-                return printf('%s/pull/%s', repo_url, pr_num)
+                return pr_num
             endif
         endfor
+    endif
+
+    return ''
+enddef
+
+export def ResolvePrUrl(cwd: string, repo_url: string, hash: string): string
+    var pr_num = ResolvePrNumber(cwd, hash)
+    if pr_num != ''
+        return printf('%s/pull/%s', repo_url, pr_num)
     endif
 
     return printf('%s/pulls?q=is%%3Apr+%s', repo_url, hash)

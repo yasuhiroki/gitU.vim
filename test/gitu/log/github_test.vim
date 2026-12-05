@@ -50,10 +50,47 @@ def TestResolvePrUrl()
     delete(temp_dir, 'rf')
 enddef
 
+def TestResolvePrNumber()
+    var temp_dir = fnamemodify('./tmp/test_github_prnum_' .. getpid() .. '_' .. localtime(), ':p')
+    mkdir(temp_dir, 'p')
+
+    try
+        system(['git', '-C', temp_dir, 'init', '-b', 'main'])
+        system(['git', '-C', temp_dir, 'config', 'user.name', 'Test'])
+        system(['git', '-C', temp_dir, 'config', 'user.email', 'test@example.com'])
+
+        var file_path = temp_dir .. '/test.txt'
+        writefile(['base'], file_path)
+        system(['git', '-C', temp_dir, 'add', 'test.txt'])
+        system(['git', '-C', temp_dir, 'commit', '-m', 'feat: new feature (#42)'])
+        var squash_hash = trim(system(['git', '-C', temp_dir, 'rev-parse', 'HEAD']))
+        assert_equal('42', github.ResolvePrNumber(temp_dir, squash_hash))
+
+        system(['git', '-C', temp_dir, 'checkout', '-b', 'feat'])
+        writefile(['feat'], temp_dir .. '/feat.txt')
+        system(['git', '-C', temp_dir, 'add', 'feat.txt'])
+        system(['git', '-C', temp_dir, 'commit', '-m', 'feat: branch commit'])
+        var branch_hash = trim(system(['git', '-C', temp_dir, 'rev-parse', 'HEAD']))
+
+        system(['git', '-C', temp_dir, 'checkout', 'main'])
+        system(['git', '-C', temp_dir, 'merge', '--no-ff', 'feat', '-m', 'Merge pull request #77 from user/feat'])
+        assert_equal('77', github.ResolvePrNumber(temp_dir, branch_hash))
+
+        writefile(['direct'], file_path)
+        system(['git', '-C', temp_dir, 'add', 'test.txt'])
+        system(['git', '-C', temp_dir, 'commit', '-m', 'chore: no pr'])
+        var regular_hash = trim(system(['git', '-C', temp_dir, 'rev-parse', 'HEAD']))
+        assert_equal('', github.ResolvePrNumber(temp_dir, regular_hash))
+    finally
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     TestParseGitHubRepoUrl()
     TestExtractPrNumber()
     TestResolvePrUrl()
+    TestResolvePrNumber()
 
     var errors = v:errors
     if len(errors) > 0
