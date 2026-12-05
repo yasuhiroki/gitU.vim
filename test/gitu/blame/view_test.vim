@@ -14,7 +14,6 @@ def WaitFor(Condition: func(): bool, timeout: number = 3000): bool
 enddef
 
 def TestBlameOpenAndHistoryNavigation()
-    &lines = 50
     unlet! g:gitu_blame_detail_height
 
     var temp_dir = fnamemodify('./tmp/test_blame_view_' .. localtime(), ':p')
@@ -45,6 +44,7 @@ def TestBlameOpenAndHistoryNavigation()
         setlocal filetype=python
         normal! 1G
 
+        &lines = 50
         blame.Open()
 
         # Verify 3-pane layout: top is gitu-diff (detail/diff), bottom-left is gitu-blame, bottom-right is python file buffer
@@ -149,7 +149,6 @@ def TestBlameOpenAndHistoryNavigation()
 enddef
 
 def TestBlameCustomDetailHeight()
-    &lines = 50
     g:gitu_blame_detail_height = 20
 
     var temp_dir = fnamemodify('./tmp/test_blame_height_' .. localtime(), ':p')
@@ -166,6 +165,7 @@ def TestBlameCustomDetailHeight()
 
     try
         execute 'edit ' .. fnameescape(file_path)
+        &lines = 50
         blame.Open()
         var state = blame.GetState()
         assert_equal(20, winheight(state.detail_winid))
