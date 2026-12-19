@@ -228,12 +228,16 @@ Key Mappings in :GitULog:
     u                   Update / refresh the current view.
     a                   Open the action prompt for the selected commit.
                         Enter an action name (e.g. `fixup` / `f` / `fi`,
-                        `rebase` / `r` or `ri`) to execute it on the commit.
+                        `rebase` / `r` / `ri`, or `reword` / `w` / `rw`) to
+                        execute it on the commit.
     fi                  Create a fixup commit (`git commit --fixup=<hash>`)
                         targeting the selected commit using staged changes.
     ri                  Start interactive rebase (`git rebase -i`) targeting the
                         selected commit (onto its parent, or `--root` if root).
                         Opens an interactive terminal buffer using Vim.
+    rw                  Create a reword commit (`git commit --fixup=reword:<hash>`)
+                        targeting the selected commit. Opens a new commit editor
+                        tab (`:wq` to commit, close without saving to abort).
     go                  Open the commit on GitHub in the web browser.
     gp                  Open the pull request containing the commit on GitHub.
     <C-j>               Move / scroll downwards in the diff view.

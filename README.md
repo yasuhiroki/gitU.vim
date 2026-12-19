@@ -5,7 +5,7 @@ A Vim plugin for Git operations, written in Vim9 script.
 ## Features
 
 - **3-Pane Git Log Viewer (`:GitULog`)**: Interactive commit log graph (including unstaged/staged changes and stashes), commit details/file list, and diff preview panes in a new tab page.
-- **Commit Actions (`a`, `ri`)**: Action runner on the selected commit in `:GitULog`. Supports `fixup` (`f`) to create a `git commit --fixup` with staged changes, and `rebase` (`r` / `ri`) to launch an interactive rebase (`git rebase -i`) in a terminal buffer.
+- **Commit Actions (`a`, `fi`, `ri`, `rw`)**: Action runner on the selected commit in `:GitULog`. Supports `fixup` (`f` / `fi`) to create a `git commit --fixup` with staged changes, `rebase` (`r` / `ri`) to launch an interactive rebase (`git rebase -i`) in a terminal buffer, and `reword` (`w` / `rw`) to create a `git commit --fixup=reword` commit in a new commit editor tab.
 - **Interactive Git Status (`:GitUStatus` / `:GitU`)**: Fast overview of staged, unstaged, and untracked files.
   - `<<` / `>>`: Stage (`git add`) / unstage (`git restore --staged`) file(s)
   - `dd`: Toggle side-by-side (`vimdiff`) diff preview (while open, automatically updates on cursor move; pre-detects large diffs and delays rendering by 3 seconds)
@@ -77,9 +77,10 @@ show diff in `:GitUStatus`
 #### Within `:GitULog` panes:
 - `q`: Close the GitU view and cancel background jobs
 - `u`: Update / refresh the view
-- `a`: Action prompt for selected commit (`fixup` / `f` / `fi`, `rebase` / `r` / `ri`)
+- `a`: Action prompt for selected commit (`fixup` / `f` / `fi`, `rebase` / `r` / `ri`, `reword` / `w` / `rw`)
 - `fi`: Create a fixup commit (`git commit --fixup=<hash>`) targeting the selected commit using staged changes
 - `ri`: Start interactive rebase (`git rebase -i`) targeting the selected commit
+- `rw`: Create a reword commit (`git commit --fixup=reword:<hash>`) targeting the selected commit in a new commit editor tab
 - `yy` (in log pane): Copy commit hash of the current line
 - `dd` (in log pane): Drop the stash entry on the current line (`git stash drop`) after confirmation
 - `go`: Open the commit on GitHub in the web browser

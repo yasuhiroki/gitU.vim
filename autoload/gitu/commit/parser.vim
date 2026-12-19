@@ -2,6 +2,7 @@ vim9script
 
 var completion_candidates: list<string> = [
     '--amend',
+    '--fixup=reword:',
     '-a',
     '--all',
     '-v',
@@ -40,11 +41,24 @@ export def FilterCommitMessage(lines: list<string>, comment_char: string = '#'):
     return cleaned
 enddef
 
+export def ExtractFixupRewordTarget(extra_args: list<string>): string
+    for idx in range(len(extra_args))
+        var arg: string = extra_args[idx]
+        if arg =~# '^--fixup=reword:'
+            return arg[len('--fixup=reword:') :]
+        elseif arg == '--fixup' && idx + 1 < len(extra_args) && extra_args[idx + 1] =~# '^reword:'
+            return extra_args[idx + 1][len('reword:') :]
+        endif
+    endfor
+    return ''
+enddef
+
 export def RequiresStagedChanges(extra_args: list<string>): bool
     var is_amend: bool = index(extra_args, '--amend') >= 0
     var is_all: bool = index(extra_args, '-a') >= 0 || index(extra_args, '--all') >= 0
     var is_empty_ok: bool = index(extra_args, '--allow-empty') >= 0
-    return !is_amend && !is_all && !is_empty_ok
+    var is_reword: bool = ExtractFixupRewordTarget(extra_args) != ''
+    return !is_amend && !is_all && !is_empty_ok && !is_reword
 enddef
 
 export def ExtractTemplatePath(extra_args: list<string>): string
@@ -167,11 +181,50 @@ export def BuildCommitInitialState(repo_root: string, extra_args: list<string> =
     var c: string = cfg.comment_char
     var lines: list<string> = []
     var is_amend: bool = index(extra_args, '--amend') >= 0
+    var reword_target: string = ExtractFixupRewordTarget(extra_args)
+    var cursor_line: number = 1
     var source: string = ''
     var sha: string = ''
     var hook_path: string = ''
 
-    if is_amend
+    if reword_target != ''
+        var reword_lines: list<string> = systemlist(['git', '-C', repo_root, 'log', '-n', '1', '--format=%H%n%s%n%B', reword_target])
+        if v:shell_error != 0 || empty(reword_lines)
+            return {
+                lines: [],
+                comment_char: c,
+                is_amend: false,
+                reword_target: reword_target,
+                is_verbose: false,
+                cursor_line: 1,
+                status_placeholder: '',
+                error: 'Failed to resolve commit for reword: ' .. reword_target,
+            }
+        endif
+        source = 'commit'
+        sha = trim(reword_lines[0])
+        var subject: string = len(reword_lines) > 1 ? reword_lines[1] : ''
+        var msg_lines: list<string> = len(reword_lines) > 2 ? reword_lines[2 :] : []
+        while len(msg_lines) > 0 && msg_lines[0] =~ '^\s*$'
+            remove(msg_lines, 0)
+        endwhile
+        while len(msg_lines) > 0 && msg_lines[-1] =~ '^\s*$'
+            remove(msg_lines, -1)
+        endwhile
+        if len(msg_lines) > 0 && stridx(msg_lines[0], 'amend! ') == 0
+            remove(msg_lines, 0)
+            while len(msg_lines) > 0 && msg_lines[0] =~ '^\s*$'
+                remove(msg_lines, 0)
+            endwhile
+        endif
+        lines = ['amend! ' .. subject, ''] + msg_lines
+        add(lines, '')
+        cursor_line = len(lines) >= 3 ? 3 : 1
+        var hook_lines: list<string> = systemlist(['git', '-C', repo_root, 'rev-parse', '--git-path', 'hooks/prepare-commit-msg'])
+        if v:shell_error == 0 && !empty(hook_lines)
+            hook_path = ResolveGitPath(repo_root, hook_lines[0])
+        endif
+    elseif is_amend
         source = 'commit'
         var amend_lines: list<string> = systemlist(['git', '-C', repo_root, 'log', '-n', '1', '--format=%H%n%B', 'HEAD'])
         if v:shell_error == 0 && !empty(amend_lines)
@@ -246,21 +299,29 @@ export def BuildCommitInitialState(repo_root: string, extra_args: list<string> =
     add(lines, printf('%s with ''%s'' will be ignored, and an empty message aborts the commit.', c, c))
     add(lines, c)
 
-    var is_verbose: bool = index(extra_args, '-v') >= 0
+    var is_verbose: bool = reword_target == '' && (
+        index(extra_args, '-v') >= 0
         || index(extra_args, '--verbose') >= 0
         || IsTruthyGitBool(cfg.verbose)
+    )
 
     return {
         lines: lines,
         comment_char: c,
         is_amend: is_amend,
+        reword_target: reword_target,
         is_verbose: is_verbose,
+        cursor_line: cursor_line,
         status_placeholder: c .. ' Loading git status...',
+        error: '',
     }
 enddef
 
 export def BuildCommitEditorState(repo_root: string, extra_args: list<string> = []): dict<any>
     var initial: dict<any> = BuildCommitInitialState(repo_root, extra_args)
+    if get(initial, 'error', '') != ''
+        return { lines: [], comment_char: initial.comment_char, error: initial.error }
+    endif
     var lines: list<string> = copy(initial.lines)
     var c: string = initial.comment_char
 

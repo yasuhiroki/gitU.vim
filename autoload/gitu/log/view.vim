@@ -723,6 +723,18 @@ export def RebaseInteractive()
     action.Execute('rebase', sel)
 enddef
 
+export def Reword()
+    var sel = ResolveSelectedCommit()
+    if !has_key(views, view.GetKey(sel.view_id))
+        return
+    endif
+    if sel.hash == ''
+        notify.Warn('No commit selected for reword')
+        return
+    endif
+    action.Execute('reword', sel)
+enddef
+
 export def OpenCommitWeb()
     var sel = ResolveSelectedCommit()
     if sel.hash == ''

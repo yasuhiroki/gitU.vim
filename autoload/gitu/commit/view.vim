@@ -8,30 +8,51 @@ import autoload 'gitu/commit/parser.vim'
 var sessions: dict<dict<any>> = {}
 var next_session_id: number = 0
 
-def OnCommitExit(tmp_msg_file: string, res: dict<any>)
+def OnCommitExit(tmp_msg_file: string, res: dict<any>, OnExit: any = null)
     delete(tmp_msg_file)
     if res.status != 0
         var error_output: string = empty(res.stderr) ? join(res.stdout, ' ') : join(res.stderr, ' ')
         notify.Error('Commit failed: ' .. error_output)
-        return
+    else
+        var summary: string = empty(res.stdout) ? 'Commit completed successfully.' : res.stdout[0]
+        notify.Info(summary)
+        view.RefreshAll()
     endif
 
-    var summary: string = empty(res.stdout) ? 'Commit completed successfully.' : res.stdout[0]
-    notify.Info(summary)
-    view.RefreshAll()
+    if type(OnExit) == v:t_func
+        call(OnExit, [res])
+    endif
 enddef
 
-def ExecuteCommit(repo_root: string, message_lines: list<string>, extra_args: list<string>)
+def ExecuteCommit(
+    repo_root: string,
+    message_lines: list<string>,
+    extra_args: list<string>,
+    reword_target: string = '',
+    OnExit: any = null
+)
     var tmp_msg_file: string = tempname()
     writefile(message_lines, tmp_msg_file)
 
-    var cmd_args: list<string> = ['commit', '-F', tmp_msg_file] + extra_args
-
-    git.Run(cmd_args, {
+    var run_opts: dict<any> = {
         cwd: repo_root,
         task_key: 'gitu_commit_exec',
-        on_exit: (res: dict<any>) => OnCommitExit(tmp_msg_file, res),
-    })
+        on_exit: (res: dict<any>) => OnCommitExit(tmp_msg_file, res, OnExit),
+    }
+
+    var cmd_args: list<string>
+    if reword_target != ''
+        # Constraint: git forbids combining --fixup=reword:<rev> with -F/-m, so feed the message via GIT_EDITOR.
+        cmd_args = ['-c', 'advice.waitingForEditor=false', 'commit'] + extra_args
+        run_opts.env = {
+            GITU_COMMIT_MSG_FILE: tmp_msg_file,
+            GIT_EDITOR: 'sh -c ''cat "$GITU_COMMIT_MSG_FILE" > "$1"'' _',
+        }
+    else
+        cmd_args = ['commit', '-F', tmp_msg_file] + extra_args
+    endif
+
+    git.Run(cmd_args, run_opts)
 enddef
 
 export def OnBufWrite()
@@ -63,19 +84,26 @@ export def OnBufWipeout()
 
     var session = sessions[session_key]
     remove(sessions, session_key)
+    var OnExit: any = get(session, 'on_exit', null)
 
     if !session.saved
         notify.Info('Commit aborted.')
+        if type(OnExit) == v:t_func
+            call(OnExit, [{ status: 1, stdout: [], stderr: [], aborted: true, message: 'Commit aborted.' }])
+        endif
         return
     endif
 
     var cleaned: list<string> = parser.FilterCommitMessage(session.saved_lines, get(session, 'comment_char', '#'))
     if empty(cleaned)
         notify.Warn('Aborting commit due to empty commit message.')
+        if type(OnExit) == v:t_func
+            call(OnExit, [{ status: 1, stdout: [], stderr: [], aborted: true, message: 'Empty commit message' }])
+        endif
         return
     endif
 
-    ExecuteCommit(session.repo_root, cleaned, session.extra_args)
+    ExecuteCommit(session.repo_root, cleaned, session.extra_args, get(session, 'reword_target', ''), OnExit)
 enddef
 
 def ReplacePlaceholderLines(bufnr: number, placeholder: string, replacement: list<string>)
@@ -165,7 +193,17 @@ def StartAsyncCommitDetails(
     endif
 enddef
 
-def OpenCommitTab(repo_root: string, extra_args: list<string>)
+def OpenCommitTab(repo_root: string, extra_args: list<string>, opts: dict<any> = {})
+    var initial: dict<any> = parser.BuildCommitInitialState(repo_root, extra_args)
+    var OnExit: any = get(opts, 'on_exit', null)
+    if get(initial, 'error', '') != ''
+        notify.Error(initial.error)
+        if type(OnExit) == v:t_func
+            call(OnExit, [{ status: 1, stdout: [], stderr: [initial.error], message: initial.error }])
+        endif
+        return
+    endif
+
     next_session_id += 1
     var session_id: number = next_session_id
     var session_key: string = string(session_id)
@@ -180,22 +218,23 @@ def OpenCommitTab(repo_root: string, extra_args: list<string>)
     silent! execute 'noautocmd file ' .. fnameescape('[GitU:COMMIT_EDITMSG #' .. session_key .. ']')
     setlocal filetype=gitcommit
 
-    var initial: dict<any> = parser.BuildCommitInitialState(repo_root, extra_args)
     var initial_lines: list<string> = copy(initial.lines)
     add(initial_lines, initial.status_placeholder)
     setline(1, initial_lines)
     setlocal nomodified
-    cursor(1, 1)
+    cursor(get(initial, 'cursor_line', 1), 1)
 
     sessions[session_key] = {
         id: session_id,
         repo_root: repo_root,
         extra_args: extra_args,
+        reword_target: get(initial, 'reword_target', ''),
         comment_char: initial.comment_char,
         bufnr: bufnr,
         winid: winid,
         saved: false,
         saved_lines: [],
+        on_exit: OnExit,
     }
 
     b:gitu_commit_session_key = session_key
@@ -217,11 +256,12 @@ def OpenCommitTab(repo_root: string, extra_args: list<string>)
     )
 enddef
 
-export def OpenForRepo(repo_root: string, skip_staged_check: bool = false, ...extra_args: list<string>)
+export def OpenForRepoWithOpts(repo_root: string, extra_args: list<string> = [], opts: dict<any> = {})
     if repo_root == ''
         return
     endif
 
+    var skip_staged_check: bool = get(opts, 'skip_staged_check', false)
     if !skip_staged_check && parser.RequiresStagedChanges(extra_args)
         system(['git', '--no-optional-locks', '-C', repo_root, 'diff', '--cached', '--quiet'])
         if v:shell_error == 0
@@ -230,7 +270,11 @@ export def OpenForRepo(repo_root: string, skip_staged_check: bool = false, ...ex
         endif
     endif
 
-    OpenCommitTab(repo_root, extra_args)
+    OpenCommitTab(repo_root, extra_args, opts)
+enddef
+
+export def OpenForRepo(repo_root: string, skip_staged_check: bool = false, ...extra_args: list<string>)
+    OpenForRepoWithOpts(repo_root, extra_args, { skip_staged_check: skip_staged_check })
 enddef
 
 export def Open(...extra_args: list<string>)

@@ -407,6 +407,72 @@ def TestFixup()
     endtry
 enddef
 
+def TestReword()
+    var temp_dir = printf('/tmp/test_log_reword_%d_%d', getpid(), localtime())
+    mkdir(temp_dir, 'p')
+
+    systemlist(['git', '-C', temp_dir, 'init', '-b', 'main'])
+    systemlist(['git', '-C', temp_dir, 'config', 'user.name', 'Test'])
+    systemlist(['git', '-C', temp_dir, 'config', 'user.email', 'test@example.com'])
+
+    writefile(['first'], temp_dir .. '/file1.txt')
+    systemlist(['git', '-C', temp_dir, 'add', 'file1.txt'])
+    systemlist(['git', '-C', temp_dir, 'commit', '-m', 'feat: initial commit'])
+
+    writefile(['first', 'staged edit'], temp_dir .. '/file1.txt')
+    systemlist(['git', '-C', temp_dir, 'add', 'file1.txt'])
+
+    try
+        execute 'edit ' .. fnameescape(temp_dir .. '/file1.txt')
+        log.Open()
+
+        var state = log.GetState()
+        assert_false(empty(state))
+
+        var ok = WaitFor((): bool => {
+            var lines = getbufline(state.log_bufnr, 1, '$')
+            return len(filter(copy(lines), (_, l: string): bool => stridx(l, '[Staged changes]') >= 0)) > 0
+                && len(filter(copy(lines), (_, l: string): bool => stridx(l, 'feat: initial commit') >= 0)) > 0
+        }, 3000)
+        assert_true(ok, 'Timed out waiting for staged entry and initial commit')
+
+        win_execute(state.log_winid, 'normal! 1G0')
+        action.ClearLastActionResult()
+        log.Reword()
+        assert_true(empty(action.last_action_result), 'Should not run reword when cursor is not on a commit line')
+
+        win_execute(state.log_winid, 'normal! 2G0')
+        action.ClearLastActionResult()
+        log.Reword()
+
+        ok = WaitFor((): bool => &filetype == 'gitcommit', 3000)
+        assert_true(ok, 'Timed out waiting for reword commit editor tab')
+        assert_equal('amend! feat: initial commit', getline(1))
+        assert_equal('feat: initial commit', getline(3))
+
+        setline(3, 'feat: renamed commit')
+        wq
+
+        ok = WaitFor((): bool => !empty(action.last_action_result), 5000)
+        assert_true(ok, 'Timed out waiting for reword result')
+        assert_equal(0, action.last_action_result.status)
+        assert_equal('reword', action.last_action_result.action)
+
+        var msg = trim(join(systemlist(['git', '-C', temp_dir, 'log', '-n', '1', '--format=%B']), "\n"))
+        assert_equal("amend! feat: initial commit\n\nfeat: renamed commit", msg)
+        assert_equal(['file1.txt'], systemlist(['git', '-C', temp_dir, 'diff', '--cached', '--name-only']))
+
+        ok = WaitFor((): bool => len(filter(getbufline(state.log_bufnr, 1, '$'), (_, l: string): bool => stridx(l, 'amend! feat: initial commit') >= 0)) > 0, 3000)
+        assert_true(ok, 'Timed out waiting for log refresh with amend! commit')
+
+        log.Close()
+    finally
+        action.ClearLastActionResult()
+        silent! bdelete!
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     TestCommitPanelHeight()
     TestYankCommitHash()
@@ -417,6 +483,7 @@ def RunAll()
     TestLogNotGitRepo()
     TestDropStash()
     TestFixup()
+    TestReword()
 
     var errors = v:errors
     if len(errors) > 0

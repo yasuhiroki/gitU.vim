@@ -194,12 +194,73 @@ def TestStatusCcOpensCommitAndLoadsStatusAsync()
     endtry
 enddef
 
+def TestCommitFixupReword()
+    var temp_dir = printf('/tmp/test_commit_reword_%d_%d', getpid(), localtime())
+    mkdir(temp_dir, 'p')
+
+    system(['git', '-C', temp_dir, 'init', '-b', 'main'])
+    system(['git', '-C', temp_dir, 'config', 'user.name', 'Test'])
+    system(['git', '-C', temp_dir, 'config', 'user.email', 'test@example.com'])
+    system(['git', '-C', temp_dir, 'config', 'commit.template', ''])
+
+    writefile(['base'], temp_dir .. '/file.txt')
+    system(['git', '-C', temp_dir, 'add', 'file.txt'])
+    system(['git', '-C', temp_dir, 'commit', '-m', 'feat: original subject', '-m', 'original body'])
+    var target_hash = trim(join(systemlist(['git', '-C', temp_dir, 'rev-parse', 'HEAD']), ''))
+
+    writefile(['base', 'staged'], temp_dir .. '/file.txt')
+    system(['git', '-C', temp_dir, 'add', 'file.txt'])
+
+    var orig_cwd = getcwd()
+    try
+        execute 'cd ' .. fnameescape(temp_dir)
+
+        var tabs_before = tabpagenr('$')
+        commit.Open('--fixup=reword:nonexistent_rev')
+        assert_equal(tabs_before, tabpagenr('$'), 'Invalid reword target should not open a tab')
+
+        commit.Open('--fixup=reword:' .. target_hash)
+        var ok = WaitFor((): bool => &filetype == 'gitcommit', 3000)
+        assert_true(ok, 'Timed out waiting for reword commit editor tab')
+        assert_equal('amend! feat: original subject', getline(1))
+        assert_equal(3, line('.'))
+
+        q!
+        sleep 100m
+        assert_equal(1, len(systemlist(['git', '-C', temp_dir, 'log', '--oneline'])))
+
+        commit.Open('--fixup=reword:' .. target_hash)
+        ok = WaitFor((): bool => &filetype == 'gitcommit', 3000)
+        assert_true(ok, 'Timed out waiting for reword commit editor tab')
+
+        setline(3, 'feat: reworded subject')
+        setline(5, 'reworded body')
+        wq
+
+        ok = WaitFor((): bool => {
+            var subjects = systemlist(['git', '-C', temp_dir, 'log', '-n', '1', '--pretty=format:%s'])
+            return !empty(subjects) && subjects[0] == 'amend! feat: original subject'
+        }, 3000)
+        assert_true(ok, 'Expected amend! commit to be created after :wq')
+
+        var body = trim(join(systemlist(['git', '-C', temp_dir, 'log', '-n', '1', '--format=%B']), "\n"))
+        assert_equal("amend! feat: original subject\n\nfeat: reworded subject\n\nreworded body", body)
+        assert_true(empty(systemlist(['git', '-C', temp_dir, 'diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'])), 'Reword commit must not include file changes')
+        assert_equal(['file.txt'], systemlist(['git', '-C', temp_dir, 'diff', '--cached', '--name-only']), 'Staged changes must remain staged')
+    finally
+        silent! bdelete!
+        execute 'cd ' .. fnameescape(orig_cwd)
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     TestCommitWriteAndQuit()
     TestGitUCommitProxy()
     TestCommitWithTemplateConfig()
     TestCommitNotGitRepo()
     TestStatusCcOpensCommitAndLoadsStatusAsync()
+    TestCommitFixupReword()
 
     var errors = v:errors
     if len(errors) > 0

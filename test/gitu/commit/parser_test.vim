@@ -50,6 +50,17 @@ def TestRequiresStagedChanges()
     assert_false(parser.RequiresStagedChanges(['-a']))
     assert_false(parser.RequiresStagedChanges(['--all']))
     assert_false(parser.RequiresStagedChanges(['--allow-empty']))
+    assert_false(parser.RequiresStagedChanges(['--fixup=reword:HEAD']))
+    assert_false(parser.RequiresStagedChanges(['--fixup', 'reword:HEAD']))
+enddef
+
+def TestExtractFixupRewordTarget()
+    assert_equal('', parser.ExtractFixupRewordTarget([]))
+    assert_equal('', parser.ExtractFixupRewordTarget(['--amend']))
+    assert_equal('', parser.ExtractFixupRewordTarget(['--fixup=HEAD']))
+    assert_equal('', parser.ExtractFixupRewordTarget(['--fixup', 'HEAD']))
+    assert_equal('abc1234', parser.ExtractFixupRewordTarget(['--fixup=reword:abc1234']))
+    assert_equal('HEAD~1', parser.ExtractFixupRewordTarget(['-s', '--fixup', 'reword:HEAD~1']))
 enddef
 
 def TestBuildCommitTemplate()
@@ -213,14 +224,60 @@ def TestBuildCommitEditorStateConfigAndAmend()
     endtry
 enddef
 
+def TestBuildCommitInitialStateReword()
+    var temp_dir = printf('/tmp/test_commit_reword_state_%d_%d', getpid(), localtime())
+    mkdir(temp_dir, 'p')
+
+    system(['git', '-C', temp_dir, 'init', '-b', 'main'])
+    system(['git', '-C', temp_dir, 'config', 'user.name', 'Test'])
+    system(['git', '-C', temp_dir, 'config', 'user.email', 'test@example.com'])
+    system(['git', '-C', temp_dir, 'config', 'commit.verbose', 'true'])
+
+    writefile(['first'], temp_dir .. '/a.txt')
+    system(['git', '-C', temp_dir, 'add', 'a.txt'])
+    system(['git', '-C', temp_dir, 'commit', '-m', 'feat: original title', '-m', 'original body'])
+    var orig_hash = trim(join(systemlist(['git', '-C', temp_dir, 'rev-parse', 'HEAD']), ''))
+
+    writefile(['first', 'second'], temp_dir .. '/a.txt')
+    system(['git', '-C', temp_dir, 'add', 'a.txt'])
+    system(['git', '-C', temp_dir, 'commit', '-m', 'amend! feat: original title', '-m', 'feat: rewritten title'])
+    var amend_hash = trim(join(systemlist(['git', '-C', temp_dir, 'rev-parse', 'HEAD']), ''))
+
+    try
+        var state = parser.BuildCommitInitialState(temp_dir, ['--fixup=reword:' .. orig_hash])
+        assert_equal('', state.error)
+        assert_equal(orig_hash, state.reword_target)
+        assert_false(state.is_verbose)
+        assert_equal(3, state.cursor_line)
+        assert_equal('amend! feat: original title', state.lines[0])
+        assert_equal('', state.lines[1])
+        assert_equal('feat: original title', state.lines[2])
+        assert_equal('', state.lines[3])
+        assert_equal('original body', state.lines[4])
+
+        var amend_reword = parser.BuildCommitInitialState(temp_dir, ['--fixup=reword:' .. amend_hash])
+        assert_equal('', amend_reword.error)
+        assert_equal('amend! amend! feat: original title', amend_reword.lines[0])
+        assert_equal('', amend_reword.lines[1])
+        assert_equal('feat: rewritten title', amend_reword.lines[2])
+
+        var invalid_state = parser.BuildCommitInitialState(temp_dir, ['--fixup=reword:nonexistent_rev'])
+        assert_notequal('', invalid_state.error)
+    finally
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     TestFilterCommitMessage()
     TestRequiresStagedChanges()
+    TestExtractFixupRewordTarget()
     TestBuildCommitTemplate()
     TestCommitTemplateFromConfigAndArgs()
     TestCommentCharAndScissors()
     TestComplete()
     TestBuildCommitEditorStateConfigAndAmend()
+    TestBuildCommitInitialStateReword()
 
     if len(v:errors) > 0
         for err in v:errors

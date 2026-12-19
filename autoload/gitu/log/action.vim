@@ -1,5 +1,6 @@
 vim9script
 
+import autoload 'gitu/commit/view.vim' as commit
 import autoload 'gitu/core/git.vim'
 import autoload 'gitu/core/notify.vim'
 import autoload 'gitu/core/view.vim'
@@ -177,6 +178,24 @@ def ExecuteRebaseInteractive(context: dict<any>)
     term_start(cmd, opts)
 enddef
 
+def ExecuteReword(context: dict<any>)
+    var hash: string = get(context, 'hash', '')
+    var cwd: string = get(context, 'cwd', '')
+    if hash == '' || cwd == ''
+        notify.Warn('Invalid context for reword: missing commit hash or repository path')
+        last_action_result = { status: -1, action: 'reword', message: 'Missing hash or cwd' }
+        return
+    endif
+
+    commit.OpenForRepoWithOpts(cwd, ['--fixup=reword:' .. hash], {
+        skip_staged_check: true,
+        on_exit: (res: dict<any>) => {
+            last_action_result = copy(res)
+            last_action_result.action = 'reword'
+        },
+    })
+enddef
+
 def InitBuiltins()
     Register('fixup', {
         name: 'fixup',
@@ -191,6 +210,13 @@ def InitBuiltins()
         key: 'r',
         alias: 'ri',
         execute: (context: dict<any>) => ExecuteRebaseInteractive(context),
+    })
+    Register('reword', {
+        name: 'reword',
+        description: 'Create reword commit for selected commit in a new editor tab',
+        key: 'w',
+        alias: 'rw',
+        execute: (context: dict<any>) => ExecuteReword(context),
     })
 enddef
 
