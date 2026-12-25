@@ -13,14 +13,62 @@ def TestSyntaxDiff()
     bwipeout!
 enddef
 
+def AssertTokenSyn(lnum: number, line: string, token: string, expected: string)
+    var col = stridx(line, token) + 1
+    assert_true(col > 0, 'Token not found: ' .. token)
+    assert_equal(expected, synIDattr(synID(lnum, col, 1), 'name'), printf('line %d token %s', lnum, token))
+enddef
+
 def TestSyntaxLog()
     enew
+    setlocal buftype=nofile bufhidden=wipe noswapfile
     setlocal filetype=gitu-log
     runtime syntax/gitu-log.vim
     assert_equal('gitu-log', &filetype)
     assert_equal('gitu-log', b:current_syntax)
     assert_true(hlID('GitULogGraph') > 0)
     assert_true(hlID('GitULogHash') > 0)
+    assert_true(hlID('GitULogRefOrigin') > 0)
+    assert_true(hlID('GitULogPrefixFeat') > 0)
+
+    var lines = [
+        '* bc1975b (HEAD -> main, origin/main, origin/HEAD) feat(blame): scroll detail <Alice> (2026-12-06 07:54)',
+        '| * a1b2c3d fix(status): handle (edge) case <Bob> (2026-12-05 12:34)',
+        '* 1234567 docs: update README <Carol> (2026-12-04 22:54)',
+        '* 2345678 refactor(github): extract helper <Carol> (2026-12-04 22:54)',
+        '* 3456789 perf(commit,status)!: speed up <Carol> (2026-12-04 22:54)',
+        '* 4567890 test(blame): add test <Carol> (2026-12-04 22:54)',
+        '* 5678901 chore: bump deps <Carol> (2026-12-04 22:54)',
+        '* 6789012 wip(ui): draft change <Carol> (2026-12-04 22:54)',
+        '* [stash@{0}] abc1234 WIP on main <Carol> (2026-12-04 22:54)',
+    ]
+    setline(1, lines)
+    redraw!
+
+    AssertTokenSyn(1, lines[0], '*', 'GitULogGraph')
+    AssertTokenSyn(1, lines[0], 'bc1975b', 'GitULogHash')
+    AssertTokenSyn(1, lines[0], 'main', 'GitULogRefs')
+    AssertTokenSyn(1, lines[0], 'origin/main', 'GitULogRefOrigin')
+    AssertTokenSyn(1, lines[0], 'origin/HEAD', 'GitULogRefOrigin')
+    AssertTokenSyn(1, lines[0], 'feat(blame):', 'GitULogPrefixFeat')
+    assert_equal('GitULogPrefixFeat', synIDattr(synID(1, stridx(lines[0], '(blame)') + 1, 1), 'name'))
+    assert_equal('GitULogPrefixFeat', synIDattr(synID(1, stridx(lines[0], '):') + 2, 1), 'name'))
+    AssertTokenSyn(1, lines[0], '<Alice>', 'GitULogAuthor')
+    AssertTokenSyn(1, lines[0], '(2026-12-06 07:54)', 'GitULogDate')
+
+    AssertTokenSyn(2, lines[1], 'a1b2c3d', 'GitULogHash')
+    AssertTokenSyn(2, lines[1], 'fix(status):', 'GitULogPrefixFix')
+    AssertTokenSyn(2, lines[1], '(edge)', '')
+
+    AssertTokenSyn(3, lines[2], 'docs:', 'GitULogPrefixDocs')
+    AssertTokenSyn(4, lines[3], 'refactor(github):', 'GitULogPrefixRefactor')
+    AssertTokenSyn(5, lines[4], 'perf(commit,status)!:', 'GitULogPrefixPerf')
+    AssertTokenSyn(6, lines[5], 'test(blame):', 'GitULogPrefixTest')
+    AssertTokenSyn(7, lines[6], 'chore:', 'GitULogPrefixChore')
+    AssertTokenSyn(8, lines[7], 'wip(ui):', 'GitULogPrefix')
+    AssertTokenSyn(9, lines[8], 'stash@{0}', 'GitULogStash')
+    AssertTokenSyn(9, lines[8], 'abc1234', 'GitULogHash')
+
     bwipeout!
 enddef
 

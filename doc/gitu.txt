@@ -347,6 +347,16 @@ Log pane highlights:
     GitULogGraph        Graph tree characters (*, |, /, \). (default: Delimiter)
     GitULogHash         Commit SHA hashes. (default: Identifier)
     GitULogRefs         Branch/tag reference names. (default: Statement)
+    GitULogRefOrigin    origin/* remote-tracking branch refs. (default: diffRemoved)
+    GitULogPrefixFeat   feat commit message prefix. (default: diffAdded)
+    GitULogPrefixFix    fix commit message prefix. (default: Special)
+    GitULogPrefixDocs   docs commit message prefix. (default: Function)
+    GitULogPrefixRefactor
+                        refactor commit message prefix. (default: PreProc)
+    GitULogPrefixPerf   perf commit message prefix. (default: Constant)
+    GitULogPrefixTest   test commit message prefix. (default: String)
+    GitULogPrefixChore  chore/ci/build/style/revert prefix. (default: Title)
+    GitULogPrefix       Other commit message prefixes. (default: Keyword)
     GitULogAuthor       Author names enclosed in <>. (default: Type)
     GitULogDate         Commit timestamp. (default: Comment)
 

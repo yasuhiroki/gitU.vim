@@ -206,6 +206,16 @@ g:gitu_status_height                                    *g:gitu_status_height*
     GitULogGraph        グラフ記号 (*, |, /, \)。 (デフォルト: Delimiter)
     GitULogHash         コミットハッシュ。 (デフォルト: Identifier)
     GitULogRefs         ブランチ/タグ参照名。 (デフォルト: Statement)
+    GitULogRefOrigin    origin/* リモート追跡ブランチ参照。 (デフォルト: diffRemoved)
+    GitULogPrefixFeat   feat コミットプレフィックス。 (デフォルト: diffAdded)
+    GitULogPrefixFix    fix コミットプレフィックス。 (デフォルト: Special)
+    GitULogPrefixDocs   docs コミットプレフィックス。 (デフォルト: Function)
+    GitULogPrefixRefactor
+                        refactor コミットプレフィックス。 (デフォルト: PreProc)
+    GitULogPrefixPerf   perf コミットプレフィックス。 (デフォルト: Constant)
+    GitULogPrefixTest   test コミットプレフィックス。 (デフォルト: String)
+    GitULogPrefixChore  chore/ci/build/style/revert プレフィックス。 (デフォルト: Title)
+    GitULogPrefix       その他のコミットプレフィックス。 (デフォルト: Keyword)
     GitULogAuthor       <> 内の作者名。 (デフォルト: Type)
     GitULogDate         コミット日時。 (デフォルト: Comment)
 
