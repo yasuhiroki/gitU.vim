@@ -61,6 +61,11 @@ def TestLogKeymaps()
     assert_match('log\.MoveDiffView(-1', map_ck.rhs)
     assert_equal(1, map_ck.buffer)
 
+    var map_cr = maparg('<CR>', 'n', false, true)
+    assert_false(empty(map_cr))
+    assert_match('log\.OpenShow()', map_cr.rhs)
+    assert_equal(1, map_cr.buffer)
+
     assert_equal(2, exists(':GitULogAction'))
     bwipeout!
 enddef
@@ -317,11 +322,80 @@ def TestGhKeymaps()
     bwipeout!
 enddef
 
+def TestShowKeymaps()
+    enew
+    buffer.InitCurrentScratch('gitu-show', 'GitUTestKeymapShow')
+    runtime ftplugin/gitu-show.vim
+
+    var map_u = maparg('u', 'n', false, true)
+    assert_false(empty(map_u))
+    assert_match('show\.Refresh()', map_u.rhs)
+
+    var map_q = maparg('q', 'n', false, true)
+    assert_false(empty(map_q))
+    assert_match('show\.Close()', map_q.rhs)
+
+    var map_dd = maparg('dd', 'n', false, true)
+    assert_false(empty(map_dd))
+    assert_match('show\.ToggleOrOpenDiff()', map_dd.rhs)
+
+    var map_gf = maparg('gf', 'n', false, true)
+    assert_false(empty(map_gf))
+    assert_match('show\.GoToFile()', map_gf.rhs)
+
+    var map_o = maparg('o', 'n', false, true)
+    assert_false(empty(map_o))
+    assert_match('show\.GoToFile()', map_o.rhs)
+
+    var map_cr = maparg('<CR>', 'n', false, true)
+    assert_false(empty(map_cr))
+    assert_match('show\.GoToFile()', map_cr.rhs)
+
+    var map_co = maparg('<C-o>', 'n', false, true)
+    assert_false(empty(map_co))
+    assert_match('show\.JumpBack(v:count1)', map_co.rhs)
+
+    var map_ci = maparg('<C-i>', 'n', false, true)
+    assert_false(empty(map_ci))
+    assert_match('show\.JumpForward(v:count1)', map_ci.rhs)
+
+    var map_yy = maparg('yy', 'n', false, true)
+    assert_false(empty(map_yy))
+    assert_match('show\.YankCommitHash()', map_yy.rhs)
+
+    var map_go = maparg('go', 'n', false, true)
+    assert_false(empty(map_go))
+    assert_match('show\.OpenCommitWeb()', map_go.rhs)
+
+    var map_gp = maparg('gp', 'n', false, true)
+    assert_false(empty(map_gp))
+    assert_match('show\.OpenPullRequestWeb()', map_gp.rhs)
+
+    var map_cj = maparg('<C-j>', 'n', false, true)
+    assert_false(empty(map_cj))
+    assert_match('show\.MoveSubView(1', map_cj.rhs)
+
+    var map_ck = maparg('<C-k>', 'n', false, true)
+    assert_false(empty(map_ck))
+    assert_match('show\.MoveSubView(-1', map_ck.rhs)
+
+    var map_tab = maparg('<Tab>', 'n', false, true)
+    assert_false(empty(map_tab))
+    assert_match('show\.CycleFocus(1)', map_tab.rhs)
+
+    var map_stab = maparg('<S-Tab>', 'n', false, true)
+    assert_false(empty(map_stab))
+    assert_match('show\.CycleFocus(-1)', map_stab.rhs)
+
+    bwipeout!
+enddef
+
 def RunAll()
     TestLogKeymaps()
     TestCommitKeymaps()
     TestDiffKeymaps()
     TestStatusKeymaps()
+    TestShowKeymaps()
     TestBlameKeymaps()
     TestGhKeymaps()
 

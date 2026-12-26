@@ -83,6 +83,17 @@ def TestSyntaxCommit()
     bwipeout!
 enddef
 
+def TestSyntaxShow()
+    enew
+    setlocal filetype=gitu-show
+    runtime syntax/gitu-show.vim
+    assert_equal('gitu-show', &filetype)
+    assert_equal('gitu-show', b:current_syntax)
+    assert_true(hlID('GitUCommitHeader') > 0)
+    assert_true(hlID('GitUCommitStatusAdded') > 0)
+    bwipeout!
+enddef
+
 def TestSyntaxStatus()
     enew
     setlocal filetype=gitu-status
@@ -130,6 +141,7 @@ def RunAll()
     TestSyntaxDiff()
     TestSyntaxLog()
     TestSyntaxCommit()
+    TestSyntaxShow()
     TestSyntaxStatus()
     TestSyntaxBlame()
     TestSyntaxGh()

@@ -2,6 +2,7 @@ vim9script
 
 import autoload 'gitu/log/action.vim' as action
 import autoload 'gitu/log/view.vim' as log
+import autoload 'gitu/show/view.vim' as show
 
 def TestCommitPanelHeight()
     &lines = 50
@@ -473,6 +474,76 @@ def TestReword()
     endtry
 enddef
 
+def TestLogOpenShowOnEnter()
+    var temp_dir = printf('/tmp/test_log_open_show_%d_%d', getpid(), localtime())
+    mkdir(temp_dir, 'p')
+
+    systemlist(['git', '-C', temp_dir, 'init', '-b', 'main'])
+    systemlist(['git', '-C', temp_dir, 'config', 'user.name', 'Test'])
+    systemlist(['git', '-C', temp_dir, 'config', 'user.email', 'test@example.com'])
+
+    writefile(['base'], temp_dir .. '/file1.txt')
+    systemlist(['git', '-C', temp_dir, 'add', 'file1.txt'])
+    systemlist(['git', '-C', temp_dir, 'commit', '-m', 'commit 1'])
+
+    writefile(['stash data'], temp_dir .. '/stash.txt')
+    systemlist(['git', '-C', temp_dir, 'add', 'stash.txt'])
+    systemlist(['git', '-C', temp_dir, 'stash', 'push', '-m', 'my stash'])
+
+    writefile(['staged'], temp_dir .. '/staged.txt')
+    systemlist(['git', '-C', temp_dir, 'add', 'staged.txt'])
+    writefile(['base', 'unstaged'], temp_dir .. '/file1.txt')
+
+    try
+        execute 'edit ' .. fnameescape(temp_dir .. '/file1.txt')
+        log.Open()
+        var log_state = log.GetState()
+        var log_tab = tabpagenr()
+
+        var ok = WaitFor((): bool => {
+            var lines = getbufline(log_state.log_bufnr, 1, '$')
+            return len(filter(copy(lines), (_, l: string): bool => stridx(l, '[Unstaged changes]') >= 0)) > 0
+                && len(filter(copy(lines), (_, l: string): bool => stridx(l, '[Staged changes]') >= 0)) > 0
+                && len(filter(copy(lines), (_, l: string): bool => stridx(l, '[stash@{0}]') >= 0)) > 0
+                && len(filter(copy(lines), (_, l: string): bool => stridx(l, 'commit 1') >= 0)) > 0
+        }, 3000)
+        assert_true(ok, 'Timed out waiting for log entries')
+
+        # Unstaged line stays in log tab
+        win_execute(log_state.log_winid, 'normal! 1G0')
+        log.OpenShow()
+        assert_equal(log_tab, tabpagenr())
+        assert_equal('gitu-log', &filetype)
+
+        # Staged line stays in log tab
+        win_execute(log_state.log_winid, 'normal! 2G0')
+        log.OpenShow()
+        assert_equal(log_tab, tabpagenr())
+        assert_equal('gitu-log', &filetype)
+
+        # Stash line opens GitUShow
+        win_execute(log_state.log_winid, 'normal! 3G0')
+        log.OpenShow()
+        assert_equal('gitu-show', &filetype)
+        assert_equal('stash@{0}', show.GetState().rev)
+        show.Close()
+
+        # Commit line opens GitUShow
+        execute 'tabnext ' .. log_tab
+        win_execute(log_state.log_winid, 'normal! 4G0')
+        log.OpenShow()
+        assert_equal('gitu-show', &filetype)
+        assert_false(show.GetState().is_stash)
+        show.Close()
+
+        execute 'tabnext ' .. log_tab
+        log.Close()
+    finally
+        silent! bdelete!
+        delete(temp_dir, 'rf')
+    endtry
+enddef
+
 def RunAll()
     TestCommitPanelHeight()
     TestYankCommitHash()
@@ -484,6 +555,7 @@ def RunAll()
     TestDropStash()
     TestFixup()
     TestReword()
+    TestLogOpenShowOnEnter()
 
     var errors = v:errors
     if len(errors) > 0

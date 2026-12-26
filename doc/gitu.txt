@@ -84,6 +84,12 @@ Vim 8/9 packages: >
 :GitUStatus                                                      *:GitUStatus*
     Opens the interactive Git status viewer in a new tab page.
 
+:GitUShow [rev]                                                    *:GitUShow*
+    Opens the interactive Git commit viewer in a new tab page for [rev]
+    (defaults to `HEAD`). The top pane shows commit details and changed files
+    (using the same format as the top-right pane of |:GitULog|). Press `dd` on
+    a file line to toggle side-by-side vimdiff against its parent commit.
+
 :GitUCommit [args]                                                *:GitUCommit*
     Opens a commit editor in a new tab page. Write the commit message, then
     save and close (`:wq` or `:x`) to commit. Closing without saving or
@@ -251,13 +257,40 @@ In the [GitU:Log] pane:
     yy                  Copy (yank) commit hash of the line under cursor.
     dd                  Drop the stash entry on the current line (`git stash drop`)
                         after confirmation.
-    <CR>                Force update details and diff for commit under cursor.
+    <CR>                Open |:GitUShow| for the commit or stash entry under
+                        cursor. On `[Unstaged changes]` or `[Staged changes]`
+                        lines, force update details and diff in place.
 
 In the [GitU:Commit] pane:
     j / k               Scroll metadata or navigate changed file entries under
                         the "--- Files ---" section.
     <CR>                Jump focus to the diff pane, showing the diff for the
                         selected file under the cursor.
+
+Key Mappings in :GitUShow:
+    +-----------------------------------------------------------+
+    | [GitU:Show] (height: g:gitu_show_height, default: 15)     |
+    +-----------------------------+-----------------------------+
+    | [GitU:<parent>]             | [GitU:<commit>]             |
+    | (diffthis)                  | (diffthis)                  |
+    +-----------------------------+-----------------------------+
+
+    dd                  Toggle or open side-by-side diff (vimdiff) preview for
+                        the file under cursor (focus remains on the show window).
+    o / gf / <CR>       Open the file under cursor from the working tree in
+                        the current window.
+    <C-o> / <C-i>       Navigate backward / forward in the jumplist while
+                        ignoring show diff buffers.
+    yy                  Copy (yank) the commit hash.
+    go                  Open the commit on GitHub in the web browser.
+    gp                  Open the pull request containing the commit on GitHub.
+    <C-j>               Move / scroll downwards in the diff view.
+    <C-k>               Move / scroll upwards in the diff view.
+    <Tab>               Cycle focus between show, left diff, and right diff panes.
+    <S-Tab>             Cycle focus backward across panes.
+    u                   Update / refresh the show view.
+    q                   Close the show view (or close the diff panes when
+                        pressed inside a diff window).
 
 Key Mappings in :GitUBlame:
     <CR>                Re-blame the file at the parent commit prior to the
@@ -308,6 +341,12 @@ g:gitu_log_max_count                                    *g:gitu_log_max_count*
 g:gitu_status_height                                    *g:gitu_status_height*
     Height (in rows) of the status window when split with diff or 3-way
     patch panels.
+    Set to 0 or negative to disable resizing and preserve equal splits.
+    Default: 15
+
+g:gitu_show_height                                        *g:gitu_show_height*
+    Height (in rows) of the top commit detail window in :GitUShow when split
+    with side-by-side diff panels.
     Set to 0 or negative to disable resizing and preserve equal splits.
     Default: 15
 
@@ -417,6 +456,7 @@ GitHub (`gh`) pane highlights:
     gitu-commit         Buffer filetype for the commit metadata pane.
     gitu-diff           Buffer filetype for the diff preview pane.
     gitu-status         Buffer filetype for the Git status viewer.
+    gitu-show           Buffer filetype for the Git commit show viewer.
     gitu-blame          Buffer filetype for the Git blame annotation pane.
     gitu-gh-list        Buffer filetype for the GitHub issue/PR/project list pane.
     markdown.gitu-gh-detail

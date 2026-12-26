@@ -7,6 +7,7 @@ import autoload 'gitu/core/view.vim'
 import autoload 'gitu/log/parser.vim'
 import autoload 'gitu/log/github.vim'
 import autoload 'gitu/log/action.vim'
+import autoload 'gitu/show/view.vim' as show
 
 var next_view_id: number = 0
 var views: dict<dict<any>> = {}
@@ -586,6 +587,34 @@ export def CycleFocus(direction: number = 1)
     if win_id2win(target_win) > 0
         win_gotoid(target_win)
     endif
+enddef
+
+export def OpenShow()
+    var view_id: number = view.GetCurrentId()
+    var key: string = view.GetKey(view_id)
+    if !has_key(views, key)
+        return
+    endif
+    var state = views[key]
+    var cur_line: string = getline('.')
+
+    var special = parser.ExtractSpecialRef(cur_line)
+    if !empty(special)
+        if special.type == 'stash' && get(special, 'ref', '') != ''
+            show.OpenForRepo(state.cwd, special.ref)
+            return
+        endif
+        OnLogCursorMoved(true)
+        return
+    endif
+
+    var hash: string = parser.ExtractCommitHash(cur_line)
+    if hash != ''
+        show.OpenForRepo(state.cwd, hash)
+        return
+    endif
+
+    OnLogCursorMoved(true)
 enddef
 
 export def SelectCommitItem()

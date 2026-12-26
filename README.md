@@ -11,6 +11,7 @@ A Vim plugin for Git operations, written in Vim9 script.
   - `dd`: Toggle side-by-side (`vimdiff`) diff preview (while open, automatically updates on cursor move; pre-detects large diffs and delays rendering by 3 seconds)
   - `pp`: 3-way vertical patch editor (`HEAD` | `STAGE` | `CURRENT`)
   - `o` / `gf` / `<CR>`: Open the file under cursor (`<C-o>` / `<C-i>` navigates back/forward while ignoring diff buffers)
+- **Interactive Git Show (`:GitUShow [rev]`)**: Inspect a commit (or stash) in a top details pane (same format as `:GitULog` top-right) with `dd` toggling side-by-side (`vimdiff`) diffs against the parent commit.
 - **Git Commit Editor (`:GitUCommit`)**: Opens a commit editor in a new tab respecting `commit.template`, `core.commentChar`, `commit.verbose`, `prepare-commit-msg` hooks, and merge/squash messages.
 - **3-Pane Git Blame Viewer (`:GitUBlame`)**: Inspect line-by-line blame annotations alongside commit details/diff and file contents, with `<CR>` to blame parent commits and `<C-o>` / `<C-i>` history navigation.
 - **Asynchronous Git Proxy (`:GitU <args...>`)**: Run any Git commands asynchronously directly from Vim with completion (e.g., `:GitU push`, `:GitU fetch`, `:GitU checkout <branch>`). Running `:GitU` without arguments opens the status viewer.
@@ -54,6 +55,10 @@ show diff in `:GitUStatus`
 :GitU checkout <branch>
 :GitU stash pop
 
+" Open interactive commit viewer (defaults to HEAD)
+:GitUShow
+:GitUShow HEAD~1
+
 " Open commit editor in a new tab (write and close :wq to commit)
 :GitUCommit
 :GitUCommit --amend
@@ -87,7 +92,7 @@ show diff in `:GitUStatus`
 - `gp`: Open the pull request containing the commit on GitHub in the web browser
 - `<C-j>` / `<C-k>`: Scroll downwards / upwards in the diff pane without moving cursor focus
 - `<Tab>` / `<S-Tab>`: Cycle focus across panes
-- `<CR>` (in log pane): Force update commit details and diff under cursor
+- `<CR>` (in log pane): Open `:GitUShow` for the commit or stash entry under cursor (force-refreshes unstaged/staged entries in place)
 - `<CR>` (in commit pane): Jump to diff of the selected file
 
 #### Within `:GitUStatus` buffer:
@@ -108,6 +113,18 @@ show diff in `:GitUStatus`
 - `:w` (in center STAGE panel): Write staged changes directly into the Git index
 - `<C-j>` / `<C-k>`: Scroll downwards / upwards across the 3 panels
 - `q`: Exit diff mode, close panels, and return to status view
+
+#### Within `:GitUShow` buffer:
+- `dd`: Toggle side-by-side (`vimdiff`) diff preview against the parent commit (focus stays on show window)
+- `o` / `gf` / `<CR>`: Open the file under cursor from the working tree in the current window
+- `<C-o>` / `<C-i>`: Navigate jumplist backward / forward (ignoring show diff buffers)
+- `yy`: Copy commit hash
+- `go`: Open the commit on GitHub in the web browser
+- `gp`: Open the pull request containing the commit on GitHub in the web browser
+- `<C-j>` / `<C-k>`: Scroll downwards / upwards in the diff view without moving cursor focus
+- `<Tab>` / `<S-Tab>`: Cycle focus across show and diff panes
+- `u`: Update / refresh the show view
+- `q`: Close the show view (or close the diff preview when pressed inside a diff pane)
 
 #### Within `:GitUBlame` buffer:
 - `<CR>`: Re-blame file at the parent commit prior to the selected line's commit
@@ -142,6 +159,9 @@ let g:gitu_log_max_count = 1000
 
 " Height (in rows) of the status window when split with diff / patch panels (default: 15)
 let g:gitu_status_height = 15
+
+" Height (in rows) of the top commit detail pane in :GitUShow when split with diff panels (default: 15)
+let g:gitu_show_height = 15
 
 " Height (in rows) of the top commit detail/diff pane in :GitUBlame (default: 15)
 let g:gitu_blame_detail_height = 15
